@@ -1,6 +1,6 @@
 ---
 title: v1
-slogan: {{description_quoted}}
-githubUrl: https://github.com/{{owner}}/{{repository}}
+slogan: "Associate files and image conversions with Laravel Go models"
+githubUrl: https://github.com/spatie/laravel-medialibrary-go
 branch: main
 ---

@@ -1,0 +1,23 @@
+---
+title: Upgrading
+weight: 5
+---
+
+The first Go release is `v0.1.0`. Later releases advance the patch version only, including deliberate breaking changes. Read the changelog and matching repository docs before upgrading.
+
+## Differences from PHP
+
+- Register the package explicitly. There is no Composer discovery or facade.
+- Pass saved `Owner` identities rather than embedding a PHP trait. Unsaved model attachments and implicit parent-deletion observers are not implemented.
+- Define replaceable profiles, stores, native model hooks and job factories in startup configuration.
+- The media table is a Go-specific schema with indexed identity/order fields and a JSON snapshot. Existing PHP media tables are not read automatically. Plan a separate data and storage migration.
+- Native Laravel Go migrations are forward-only. There is no publish-config or rollback command from this package.
+- Jobs carry IDs, names and an explicit connection, then re-read current profiles. There is no deferred-after-response conversion mode.
+- Missing conversions return `ErrConversion` instead of a speculative URL.
+- `Path` returns a disk and relative key, not an OS path. Native disk drivers own temporary URLs and remote storage.
+- JSON media lists use ordinary Go slice encoding. There is no Media Library Pro UUID-keyed collection format or temporary-upload session support.
+- HTML rendering returns escaped markup and does not inject inline JavaScript. Your component owns progressive sizing and Blade-equivalent templates.
+- Filesystem writes and database changes are not distributed transactions. Sources and deletion are commit-aware, and dedicated-prefix cleanup handles unreferenced files.
+- Serial execution per media ID is required for concurrent conversion, rename and deletion. Custom path generators must prevent file collisions.
+
+The PHP package remains the behavior reference. The Rust port informed exact-file deletion, custom-model persistence and worker coverage, but is not a compatibility layer.

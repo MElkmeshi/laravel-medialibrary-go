@@ -1,0 +1,59 @@
+---
+title: Base installation
+weight: 4
+---
+
+Media Library can be installed as a Go module:
+
+```sh
+go get github.com/spatie/laravel-medialibrary-go@v0.1.0
+```
+
+Add the package to your application's `bootstrap/app.go`. Downloading the module alone does not activate it:
+
+```go
+import (
+    "github.com/spatie/laravel-medialibrary-go"
+    laravel "go.laravel.com"
+)
+
+func Options() laravel.Options {
+    return laravel.Options{
+        Packages: []laravel.Package{medialibrary.New()},
+    }
+}
+```
+
+## Preparing the database
+
+Register your application's database driver, configure `DATABASE_URL` and run:
+
+```sh
+laravel migrate
+```
+
+The package registers its `media` table migration. Laravel Go migrations are forward-only. If you use a [custom media model](advanced-usage/using-your-own-model.md), replace `Config.Store` and `Config.Migrations` together.
+
+## Configuring the package
+
+There is no config publishing command in Go. Pass configuration callbacks to `New`. They run after environment defaults:
+
+```go
+medialibrary.New(func(cfg *medialibrary.Config) {
+    cfg.Disk = "public"
+    cfg.MaxFileSize = 20 << 20
+    cfg.QueueConversions = false
+})
+```
+
+`DefaultConfig()` exposes all defaults. The default disk is `public`, the maximum upload size is 10 MiB, and conversions are queued. Conversion files use the original disk unless another disk is selected.
+
+Environment settings are `MEDIA_DISK`, `MEDIA_CONVERSIONS_DISK`, `MEDIA_MAX_FILE_SIZE` in bytes, `MEDIA_QUEUE_CONNECTION`, `MEDIA_QUEUE`, `QUEUE_CONVERSIONS_BY_DEFAULT`, `MEDIA_VERSION_URLS` and `MEDIA_PREFIX`. Invalid typed values stop startup.
+
+Configure every named disk in Laravel's filesystem settings. Public local disks need a mount. Private files should be served through an authorized download route or a supported temporary URL.
+
+## Preparing the queue
+
+For database queues, register a host migration calling `queue.CreateTables(ctx)`. Select your Laravel queue connection and run `laravel queue:work`. Package jobs are registered automatically, including replacement types supplied through `JobFactory`.
+
+Laravel waits for the outermost transaction to commit before dispatching queued jobs. Synchronous conversions intentionally run inside the current transaction and can see uncommitted records.
