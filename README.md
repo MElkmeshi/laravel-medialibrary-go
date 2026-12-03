@@ -55,20 +55,19 @@ type Article struct {
 Attach a file to a saved article:
 
 ```go
-library := medialibrary.From(r)
-
-media, err := medialibrary.AddMedia(r, &article, "/path/to/photo.jpg").
-    PreservingOriginal().
-    ToMediaCollection(r, "images")
-if err != nil {
-    return web.Fail(err)
+func attachPhoto(r *web.Request, article *Article) *web.Response {
+    media, err := medialibrary.AddMedia(r, article, "/path/to/photo.jpg").
+        PreservingOriginal().
+        ToMediaCollection(r, "images")
+    if err != nil {
+        return web.Fail(err)
+    }
+    url, err := medialibrary.From(r).URL(r, media, "")
+    if err != nil {
+        return web.Fail(err)
+    }
+    return web.JSON(map[string]string{"url": url})
 }
-
-url, err := library.URL(r, media, "")
-if err != nil {
-    return web.Fail(err)
-}
-return web.JSON(map[string]string{"url": url})
 ```
 
 `r` is the handler's `*web.Request`. Jobs and commands pass their `context.Context`. The owner must already be saved. Authorize access to the owner and media in your application.

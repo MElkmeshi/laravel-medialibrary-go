@@ -20,8 +20,13 @@ Use `--collection` and `--disk` to filter originals. `--starting-from-id` resume
 You can also call the library directly:
 
 ```go
-err := library.Regenerate(ctx, media.ID, []string{"thumb"}, true, false)
-err = library.RegenerateAll(ctx, nil, false, true)
+return library.Regenerate(ctx, media.ID, []string{"thumb"}, true, false)
+```
+
+Or regenerate all media:
+
+```go
+return library.RegenerateAll(ctx, nil, false, true)
 ```
 
 The boolean arguments are `onlyMissing` and `queueAll`. Empty conversion names select every current conversion. Bulk operations walk bounded, ID-ordered pages and work with custom stores.

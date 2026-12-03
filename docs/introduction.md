@@ -6,11 +6,13 @@ weight: 1
 Media Library associates files with Laravel Go models. It stores originals on your configured disks and can generate conversions and responsive images.
 
 ```go
-media, err := medialibrary.AddMedia(ctx, &article, "/path/to/image.jpg").
-    ToMediaCollection(ctx, "images")
+func attachImage(ctx context.Context, article *Article) (medialibrary.Media, error) {
+    return medialibrary.AddMedia(ctx, article, "/path/to/image.jpg").
+        ToMediaCollection(ctx, "images")
+}
 ```
 
-`article` is a saved native Laravel Go model. Declare `Media []medialibrary.Media` with the `model:"morph_many,name=owner"` tag, then load attachments with `model.Load(ctx, &article, "media")`. The package derives the primary key and morph name rather than requiring a manually assembled identity.
+Import `context` and `github.com/spatie/laravel-medialibrary-go`. `Article` is your saved native Laravel Go model. Declare `Media []medialibrary.Media` with the `model:"morph_many,name=owner"` tag, then load attachments with `model.Load(ctx, article, "media")`. The package derives the primary key and morph name rather than requiring a manually assembled identity. The function returns the attached media or an error to its caller.
 
 The original is written to the configured disk during attachment. The local source is removed after the database transaction commits. Use `PreservingOriginal()` to keep it.
 

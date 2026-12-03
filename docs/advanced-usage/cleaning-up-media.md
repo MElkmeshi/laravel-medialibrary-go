@@ -6,8 +6,13 @@ weight: 14
 Remove files and records through the library so both sides are maintained:
 
 ```go
-err := library.Delete(ctx, media.ID)
-err = library.ClearMediaCollection(ctx, owner, "images", keepID)
+return library.Delete(ctx, media.ID)
+```
+
+To clear a collection while keeping selected media:
+
+```go
+return library.ClearMediaCollection(ctx, owner, "images", keepID)
 ```
 
 The optional IDs are retained. Pass `"*"` to clear all collections for an owner. Your application's model-deletion action must call this explicitly.
