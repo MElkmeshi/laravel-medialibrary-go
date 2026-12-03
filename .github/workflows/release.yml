@@ -30,6 +30,11 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
+      - name: Install image tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y ghostscript ffmpeg jpegoptim optipng
+          bash scripts/install-imagemagick-linux.sh
       - name: Reject unconfigured templates
         run: test ! -f configure.py
       - name: Check release sequence
