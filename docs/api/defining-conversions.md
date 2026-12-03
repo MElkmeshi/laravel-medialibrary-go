@@ -10,7 +10,7 @@ Return `[]Conversion` from a profile or collection callback. See [defining conve
 - `Name` is a unique path-safe conversion name.
 - `Collections` restricts the collection names. Empty means every collection.
 - `Queued` is a `*bool`. Nil inherits `Config.QueueConversions`.
-- `Width` and `Height` select output bounds. A zero dimension is inferred.
+- `Width` and `Height` select output bounds. Without `Fit`, a single dimension preserves the aspect ratio. With `Fit`, zero retains that original dimension, following Image Go.
 - `Fit` selects Image's fit policy, such as `contain`, `max`, `crop`, `stretch`, `fill` or `fill-max`.
 - `Format` selects an encoder. Empty means JPEG unless `KeepOriginalFormat` is true.
 - `Quality` is an encoder quality from 0 to 100. Zero uses the default processor's quality.
@@ -24,9 +24,7 @@ Return `[]Conversion` from a profile or collection callback. See [defining conve
 
 `Manipulation` contains an `Operation`, numeric `Arguments`, an optional `Mode`, and an optional `Color`. It never accepts raw shell commands or ImageMagick argument lists.
 
-The default processor is awaiting the released Image Go module. The operations below are the planned default contract, not yet an implemented validator. A custom `Config.Processor` owns its own manipulation contract.
-
-Planned operations and argument order are:
+Supported operations and argument order are:
 
 - `width`, `height`, `quality`, `orientation`, `brightness`, `contrast`, `gamma`, `blur`, `sharpen` and `pixelate` take one value.
 - `resize`, `fit` and `crop` take width and height. `fit` uses `Mode` for the fit policy, and `crop` uses it for Image's position.
@@ -37,7 +35,29 @@ Planned operations and argument order are:
 - `flip` takes no numeric arguments and uses `Mode` of `horizontal`, `vertical` or `both`.
 - `border` takes width, uses `Mode` of `expand`, `overlay` or `shrink`, and uses `Color` for the border.
 
-The default processor will reject unknown operations, wrong argument counts and non-finite values. Integer arguments must be whole numbers. Image's own value ranges will still apply. Trusted application-level operations such as text or a watermark will use a startup callback rather than serialized instructions.
+The default processor rejects unknown operations, wrong argument counts and non-finite values. Integer arguments must be whole numbers representable by Go's `int`. Image's own value ranges also apply. `crop` positions use Image Go's constants, such as `Center`, `West` and `NorthEast`.
+
+## Customizing image processing
+
+`NewDefaultProcessor()` creates the standard generators and default Image Optimizer chain. Replace its `Generators`, `Options`, `Optimizer` or `Configure` fields before registering the package:
+
+```go
+processor := medialibrary.NewDefaultProcessor()
+processor.Options = []image.Option{image.WithDriver(image.MagickDriver{Binary: "/opt/image/bin/magick"})}
+processor.Configure = func(ctx context.Context, pixels *image.Image, media medialibrary.Media, conversion medialibrary.Conversion) error {
+    if conversion.Name == "thumb" {
+        pixels.Greyscale()
+    }
+    return pixels.Err()
+}
+pkg := medialibrary.New(func(cfg *medialibrary.Config) {
+    cfg.Processor = processor
+})
+```
+
+Here `image` imports `github.com/spatie/image-go`. The callback runs after persisted manipulations, final dimensions and quality, and before encoding. It has access to Image's full API for trusted application-level operations such as text and watermarks. Callbacks stay in startup configuration and workers resolve them again. Never serialize a live `*image.Image`.
+
+Setting `Optimizer` to nil disables optimization. A nil generator list uses `DefaultGenerators()`, while an empty non-nil list disables every generator. `DefaultProcessor{}` uses the default generators without an optimizer. Replace `Config.Processor` entirely to implement another image engine.
 
 ## Replacing jobs
 

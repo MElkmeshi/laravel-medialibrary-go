@@ -8,8 +8,6 @@ This package associates files with Laravel Go models. Store originals on any con
 
 This is the Go port of [spatie/laravel-medialibrary](https://github.com/spatie/laravel-medialibrary). It uses Laravel Go's native package registrar and explicit owner identities instead of PHP traits. Media Library Pro components are not included.
 
-This port is under development and has no release yet. The default image processor awaits Image Go's first release. Image Optimizer Go v0.1.0 is available for the remaining integration. Current conversions require an explicit `Config.Processor`. The installation command and default-processor documentation below describe the intended first release, not a version available today.
-
 ## Support us
 
 [<img src="https://spatie.be/github-ad-image/laravel-medialibrary-go.jpg" alt="Support Spatie's open source work" width="419px" />](https://spatie.be/github-ad-click/laravel-medialibrary-go)

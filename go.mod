@@ -3,8 +3,11 @@ module github.com/spatie/laravel-medialibrary-go
 go 1.27
 
 require (
+	github.com/spatie/image-go v0.1.0
+	github.com/spatie/image-optimizer-go v0.1.0
 	github.com/spatie/temporary-directory-go v0.1.0
 	go.laravel.com v0.1.0
+	golang.org/x/mod v0.42.0
 )
 
 require (

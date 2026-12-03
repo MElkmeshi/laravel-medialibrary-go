@@ -21,3 +21,5 @@ The first Go release is `v0.1.0`. Later releases advance the patch version only,
 - Serial execution per media ID is required for concurrent conversion, rename and deletion. Custom path generators must prevent file collisions.
 
 The PHP package remains the behavior reference. The Rust port informed exact-file deletion, custom-model persistence and worker coverage, but is not a compatibility layer.
+
+The initial port used [PHP source a86d55f](https://github.com/spatie/laravel-medialibrary/tree/a86d55f3f3fd8088fdb93e030080c7300097b44e) and [Rust reference 516bcb5](https://github.com/spatie/laravel-medialibrary-rust/tree/516bcb583018753689a8c5a0bebf2f654fae0aee). Image Go, Image Optimizer Go and Temporary Directory Go are released v0.1.0 dependencies, not copied implementations.

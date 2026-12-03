@@ -59,6 +59,7 @@ func DefaultConfig() Config {
 		Profiles:             map[string]Profile{}, Paths: DefaultPaths{}, FileName: DefaultFileName,
 		ResponsiveFileName: func(name string) string { return name[:len(name)-len(pathExtension(name))] },
 		Downloader:         DownloadURL, Widths: FileSizeOptimizedWidths, Placeholder: EmbeddedPlaceholder,
+		Processor:     NewDefaultProcessor(),
 		ConversionJob: JobFactory{Prototype: PerformConversions{}, Make: func(p JobPayload) any { return PerformConversions{p} }},
 		ResponsiveJob: JobFactory{Prototype: GenerateResponsiveImages{}, Make: func(p JobPayload) any { return GenerateResponsiveImages{p} }},
 	}

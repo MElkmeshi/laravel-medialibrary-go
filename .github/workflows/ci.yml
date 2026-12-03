@@ -18,17 +18,27 @@ jobs:
         with:
           go-version: '1.27.x'
           cache: false
-      - uses: actions/setup-python@v7
-        with:
-          python-version: '3.11'
-      - name: Test template configuration
-        if: hashFiles('configure.py') != ''
-        run: python -m unittest discover -s tests -v
-      - name: Configure sample
-        if: hashFiles('configure.py') != ''
+      - name: Install image tools on Linux
+        if: runner.os == 'Linux'
         run: |
-          python configure.py --repository sample-go --package-name sample --description "A Go package by Spatie"
-          go mod tidy
+          sudo apt-get update -qq
+          sudo apt-get install -y ghostscript ffmpeg jpegoptim optipng
+          bash scripts/install-imagemagick-linux.sh
+      - name: Install image tools on macOS
+        if: runner.os == 'macOS'
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: '1'
+        run: brew install imagemagick ghostscript ffmpeg jpegoptim optipng
+      - name: Install image tools on Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          choco install imagemagick ffmpeg --no-progress --yes
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Get-ChildItem -Path "$env:ProgramFiles\ImageMagick*" -Directory |
+            Select-Object -ExpandProperty FullName |
+            Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+      - run: magick -version
       - name: Verify module files
         shell: bash
         run: |

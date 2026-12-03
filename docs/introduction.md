@@ -5,8 +5,6 @@ weight: 1
 
 Media Library associates files with Laravel Go models. It stores originals on your configured disks and can generate conversions and responsive images.
 
-This port is not released yet. The default image processor and its documentation are pending Image Go's first release and integration with Image Optimizer Go v0.1.0. Current conversion tests use a custom `Config.Processor`. Do not treat the default-processor examples as a working released API yet.
-
 ```go
 owner := medialibrary.Owner{Type: "article", ID: "42"}
 media, err := medialibrary.From(ctx).AddMedia(owner, "/path/to/image.jpg").
