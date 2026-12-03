@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"io/fs"
 	"time"
 
 	laravel "go.laravel.com"
@@ -54,9 +55,12 @@ func DefaultConfig() Config {
 		Disk: "public", MaxFileSize: 10 << 20, QueueConversions: true,
 		TemporaryURLLifetime: 5 * time.Minute,
 		DisallowedExtensions: []string{"php", "php3", "php4", "php5", "php6", "php7", "php8", "phtml", "phtm", "pht", "phps", "phar", "shtml", "shtm", "stm", "htaccess", "htpasswd", "cgi", "pl", "asp", "aspx", "jsp", "jspx"},
-		Store:                NewModelStore(func(r *Record) *Record { return r }),
-		Migrations:           []db.Migration{{Name: "2026_12_02_000000_create_media_table", Run: CreateMediaTable}},
-		Profiles:             map[string]Profile{}, Paths: DefaultPaths{}, FileName: DefaultFileName,
+		Store:                NewModelStore(func(m *Media) *Media { return m }),
+		Migrations: []db.Migration{
+			{Name: "2026_12_02_000000_create_media_table", Run: createLegacyMediaTable},
+			{Name: "2026_12_03_000000_native_media_model", Run: func(ctx context.Context) error { return UpgradeTable(ctx, "media") }},
+		},
+		Profiles: map[string]Profile{}, Paths: DefaultPaths{}, FileName: DefaultFileName,
 		ResponsiveFileName: func(name string) string { return name[:len(name)-len(pathExtension(name))] },
 		Downloader:         DownloadURL, Widths: FileSizeOptimizedWidths, Placeholder: EmbeddedPlaceholder,
 		Processor:     NewDefaultProcessor(),
@@ -94,6 +98,11 @@ func (p *Package) Register(app *laravel.Registrar) error {
 	app.Migrations(cfg.Migrations...)
 	app.Jobs(cfg.ConversionJob.Prototype, cfg.ResponsiveJob.Prototype)
 	app.Commands(&maintenanceCommand{operation: "clear"}, &maintenanceCommand{operation: "clean"}, &maintenanceCommand{operation: "regenerate"})
+	imageViews, err := fs.Sub(views, "views")
+	if err != nil {
+		return err
+	}
+	app.Views("media-library", imageViews)
 	return nil
 }
 
@@ -127,10 +136,10 @@ func (l *Library) collection(owner Owner, name string) Collection {
 
 func (l *Library) conversions(m Media) []Conversion {
 	var all []Conversion
-	if p := l.config.Profiles[m.Owner.Type]; p != nil {
+	if p := l.config.Profiles[m.OwnerType]; p != nil {
 		all = append(all, p.Conversions(m)...)
 	}
-	if c := l.collection(m.Owner, m.CollectionName); c.Conversions != nil {
+	if c := l.collection(m.Identity(), m.CollectionName); c.Conversions != nil {
 		all = append(all, c.Conversions(m)...)
 	}
 	return all

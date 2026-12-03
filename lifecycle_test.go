@@ -12,12 +12,31 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/fstest"
 
 	ml "github.com/spatie/laravel-medialibrary-go"
+	laravel "go.laravel.com"
 	"go.laravel.com/db"
+	"go.laravel.com/db/sqlite"
+	"go.laravel.com/laraveltest"
 	"go.laravel.com/queue"
 	"go.laravel.com/storage"
 )
+
+func TestImageViewsCanBeOverridden(t *testing.T) {
+	client := laraveltest.New(t, laravel.Options{
+		Drivers:  []db.Driver{sqlite.Driver},
+		Packages: []laravel.Package{ml.New()},
+		Views:    fstest.MapFS{"vendor/media-library/image.html": {Data: []byte(`<figure data-id="{{.Media.ID}}"><img src="{{.URL}}"{{range .Attributes}} {{.Name}}="{{.Value}}"{{end}}></figure>`)}},
+	}, laraveltest.FakeDisk("public"))
+	ctx := client.Context()
+	m := ml.Media{ID: 7, Name: "<portrait>", Disk: "public", OriginalPath: "7/photo.jpg"}
+	markup, err := ml.From(ctx).ImageHTML(ctx, m, "", map[string]string{"data-caption": `x" onerror="alert(1)`})
+	noError(t, err)
+	if !strings.Contains(markup, `<figure data-id="7">`) || !strings.Contains(markup, `alt="&lt;portrait&gt;"`) || !strings.Contains(markup, `data-caption="x&#34; onerror=&#34;alert(1)"`) {
+		t.Fatalf("override or escaping failed: %s", markup)
+	}
+}
 
 func TestFallbacksCopyMoveRenameAndArchive(t *testing.T) {
 	client := application(t, func(c *ml.Config) {
@@ -54,8 +73,10 @@ func TestFallbacksCopyMoveRenameAndArchive(t *testing.T) {
 	if !strings.Contains(markup, "&#34;") || strings.Contains(markup, `onerror="`) {
 		t.Fatalf("unsafe HTML %s", markup)
 	}
-	if _, err := l.ImageHTML(ctx, m, "", map[string]string{"onload": "alert(1)"}); err == nil {
-		t.Fatal("event attribute accepted")
+	for _, key := range []string{"onload", "data-\fonerror", "aria-\vonload", "data-\x00name"} {
+		if _, err := l.ImageHTML(ctx, m, "", map[string]string{key: "alert(1)"}); err == nil {
+			t.Fatalf("unsafe attribute %q accepted", key)
+		}
 	}
 	other, err := l.Copy(ctx, m.ID, owner, "default", "derived")
 	noError(t, err)
@@ -99,8 +120,8 @@ func TestFallbacksCopyMoveRenameAndArchive(t *testing.T) {
 	if _, err := l.Find(ctx, other.ID); !db.IsNotFound(err) {
 		t.Fatalf("moved original still exists: %v", err)
 	}
-	if moved.Owner.ID != "destination" {
-		t.Fatalf("moved owner %+v", moved.Owner)
+	if moved.OwnerID != "destination" {
+		t.Fatalf("moved owner %+v", moved.Identity())
 	}
 	noError(t, l.Delete(ctx, m.ID))
 	neighbor, err := storage.Use(m.Disk).Get(ctx, fmt.Sprintf("%d/taken.txt", m.ID))
@@ -166,7 +187,7 @@ func (ownerProfile) Collections(owner ml.Owner) []ml.Collection {
 	return []ml.Collection{{Name: "files", ConversionsDisk: "derived", Responsive: owner.ID == "with-responsive"}}
 }
 func (ownerProfile) Conversions(m ml.Media) []ml.Conversion {
-	return []ml.Conversion{{Name: "thumb", Width: len(m.Owner.ID), Format: "png"}}
+	return []ml.Conversion{{Name: "thumb", Width: len(m.OwnerID), Format: "png"}}
 }
 
 type customConversionJob struct {

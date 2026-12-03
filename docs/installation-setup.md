@@ -6,7 +6,7 @@ weight: 4
 Media Library can be installed as a Go module:
 
 ```sh
-go get github.com/spatie/laravel-medialibrary-go@v0.1.0
+go get github.com/spatie/laravel-medialibrary-go@v0.1.1
 ```
 
 Add the package to your application's `bootstrap/app.go`. Downloading the module alone does not activate it:
@@ -32,7 +32,7 @@ Register your application's database driver, configure `DATABASE_URL` and run:
 laravel migrate
 ```
 
-The package registers its `media` table migration. Laravel Go migrations are forward-only. If you use a [custom media model](advanced-usage/using-your-own-model.md), replace `Config.Store` and `Config.Migrations` together.
+The package registers its `media` table migrations, including the v0.1.1 migration from JSON snapshots to native model columns. Laravel Go migrations are forward-only. If you use a [custom media model](advanced-usage/using-your-own-model.md), replace `Config.Store` and `Config.Migrations` together. Back up existing databases before upgrading.
 
 ## Configuring the package
 

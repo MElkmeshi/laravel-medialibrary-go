@@ -2,6 +2,15 @@
 
 All notable changes will be documented here.
 
+## v0.1.1 - 2026-12-03
+
+- Make Media a native Laravel Go model with polymorphic relationships and model-first attachment functions.
+- Preserve existing data through a forward migration from JSON snapshots to native columns. Custom model stores now embed Media rather than Record.
+- Render images through the overridable native media-library::image view while retaining attribute validation and escaping.
+- Reject ASCII control characters in custom HTML attribute names, including form feeds that browsers treat as attribute separators.
+- Bound inherited output-pipe waits for native generators and ImageMagick delegates.
+- Update model, migration, customization and upgrade documentation.
+
 ## v0.1.0 - 2026-12-03
 
 - Initial Go port of Media Library with Laravel Go package registration.

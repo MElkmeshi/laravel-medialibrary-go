@@ -35,7 +35,7 @@ func (l *Library) Walk(ctx context.Context, selection Selection, visit func(Medi
 		}
 		for _, m := range items {
 			after = m.ID
-			if selection.OwnerType != "" && selection.OwnerType != m.Owner.Type || selection.Collection != "" && selection.Collection != m.CollectionName || selection.Disk != "" && selection.Disk != m.Disk || len(selection.IDs) > 0 && !slices.Contains(selection.IDs, m.ID) {
+			if selection.OwnerType != "" && selection.OwnerType != m.OwnerType || selection.Collection != "" && selection.Collection != m.CollectionName || selection.Disk != "" && selection.Disk != m.Disk || len(selection.IDs) > 0 && !slices.Contains(selection.IDs, m.ID) {
 				continue
 			}
 			if err := visit(m); err != nil {

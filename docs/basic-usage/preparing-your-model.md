@@ -3,15 +3,22 @@ title: Preparing your model
 weight: 1
 ---
 
-Any saved model can have media. Identify it with an `Owner` containing a stable type alias and the model's ID as a string:
+Any saved model can have media. Declare a Laravel Go relationship on the model:
 
 ```go
-owner := medialibrary.Owner{Type: "article", ID: strconv.FormatInt(article.ID, 10)}
+type Article struct {
+    ID int64
+    Media []medialibrary.Media `model:"morph_many,name=owner"`
+}
+
+func (Article) MorphName() string { return "article" }
 ```
 
-UUID and string IDs work without a separate schema. Use a stable alias rather than a Go struct name so refactoring a type does not orphan its media.
+Integer and string primary keys work. `medialibrary.AddMedia(ctx, &article, path)` derives the primary key and native morph name. A zero key is rejected. A custom route key, such as a slug, does not replace the primary key. `MorphName` is optional and defaults to Laravel's singular snake-case model name. Set it explicitly to keep a stable alias when renaming a type.
 
-Go does not have PHP's `InteractsWithMedia` trait. Obtain the app-scoped service with `medialibrary.From(ctx)` and pass the owner explicitly. The package does not intercept your model's deletion. Call `ClearMediaCollection(ctx, owner, "*")` as part of your model-deletion action or hook.
+Go does not have PHP's `InteractsWithMedia` trait. Use plain relationship fields and `model.Load`, `model.Related` or eager loading. Register `Article{}` in `laravel.Options.Morphs` to load the inverse `Media.Owner` relationship with `model.Load(ctx, &media, "owner")`.
+
+For custom stores or named connections, call `medialibrary.OwnerOf(&article)` and pass the result to a configured library handle. The package does not intercept your model's deletion. Call `ClearMediaCollection(ctx, owner, "*")` as part of your model-deletion action or hook.
 
 To register collections and conversions, set `Config.Profiles[owner.Type]`. Use `StaticProfile` for fixed rules, or implement `Profile` for rules that depend on an owner or media item:
 

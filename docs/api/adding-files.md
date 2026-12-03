@@ -5,6 +5,10 @@ weight: 1
 
 All add methods return a single-use `*FileAdder`. They do not perform I/O until `ToMediaCollection`.
 
+The model-first functions take context and a saved model pointer, for example `medialibrary.AddMedia(ctx, &article, localPath)` or `medialibrary.AddMediaFromString(ctx, &article, text)`. Every starting method below has this form as a package function. Primary keys and morph aliases use Laravel's model metadata, not route keys.
+
+The following lower-level methods on `*Library` accept an explicit `Owner`. Use `OwnerOf(&article)` to derive it when selecting a named connection or a custom store.
+
 ## Starting methods
 
 - `AddMedia(owner, localPath)` reads a local file and removes the source after commit.

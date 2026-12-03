@@ -124,6 +124,7 @@ func (g VideoGenerator) Generate(ctx context.Context, data []byte, _ Media, c Co
 
 func runGenerator(ctx context.Context, input []byte, binary string, args ...string) ([]byte, error) {
 	command := exec.CommandContext(ctx, binary, args...)
+	command.WaitDelay = time.Second
 	command.Stdin = bytes.NewReader(input)
 	var output, stderr bytes.Buffer
 	command.Stdout, command.Stderr = &output, &stderr

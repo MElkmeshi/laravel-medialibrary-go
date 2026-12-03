@@ -161,7 +161,7 @@ func TestValidationBoundariesAndCollectionRetention(t *testing.T) {
 }
 
 type CustomMedia struct {
-	ml.Record
+	ml.Media
 	Credit string `json:"credit"`
 }
 
@@ -170,7 +170,7 @@ func (m *CustomMedia) Creating(context.Context) error { m.Credit = "custom model
 
 func TestCustomNativeModelIsUsedForEveryOperation(t *testing.T) {
 	client := application(t, func(c *ml.Config) {
-		c.Store = ml.NewModelStore(func(m *CustomMedia) *ml.Record { return &m.Record })
+		c.Store = ml.NewModelStore(func(m *CustomMedia) *ml.Media { return &m.Media })
 		c.Migrations = []db.Migration{{Name: "custom_media", Run: func(ctx context.Context) error {
 			if err := ml.CreateTable(ctx, "custom_media"); err != nil {
 				return err

@@ -168,7 +168,7 @@ func (a *FileAdder) ToMediaCollection(ctx context.Context, collection string, di
 	if err := ctx.Err(); err != nil {
 		return Media{}, err
 	}
-	m := Media{UUID: str.UUID7(), Owner: a.owner, CollectionName: collection, FileName: filename, Name: a.name,
+	m := Media{UUID: str.UUID7(), OwnerType: a.owner.Type, OwnerID: a.owner.ID, CollectionName: collection, FileName: filename, Name: a.name,
 		Connection: l.connection,
 		MIMEType:   http.DetectContentType(data), Size: int64(len(data)), CustomProperties: a.properties,
 		Manipulations:        a.manipulations,
@@ -199,7 +199,7 @@ func (a *FileAdder) ToMediaCollection(ctx context.Context, collection string, di
 	}
 	var written string
 	err = db.Transaction(ctx, func(ctx context.Context) error {
-		items, err := l.GetMedia(ctx, m.Owner, collection)
+		items, err := l.GetMedia(ctx, m.Identity(), collection)
 		if err != nil {
 			return err
 		}
@@ -247,7 +247,7 @@ func (a *FileAdder) ToMediaCollection(ctx context.Context, collection string, di
 		}
 	}
 	if c.OnlyKeepLatest > 0 {
-		items, err := l.GetMedia(ctx, m.Owner, collection)
+		items, err := l.GetMedia(ctx, m.Identity(), collection)
 		if err != nil {
 			return m, err
 		}

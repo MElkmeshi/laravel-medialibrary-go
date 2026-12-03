@@ -9,6 +9,10 @@ By default, media uses the database connection carried by the caller's context. 
 
 ```go
 library := medialibrary.From(ctx).OnConnection("tenant")
+owner, err := medialibrary.OwnerOf(&article)
+if err != nil {
+    return err
+}
 media, err := library.AddMedia(owner, pathToFile).ToMediaCollection(ctx, "images")
 ```
 
@@ -20,7 +24,7 @@ Configure the named connection and migrate its media table before using it. For 
 
 ## Parent model connection
 
-Go's explicit `Owner` contains an identity, not a live model or connection. The package cannot infer a parent's database. Choose the library handle in your tenant-aware application action.
+The model-first functions derive the primary key and morph name, not a database connection. `OwnerOf` also returns only an identity. Choose the library handle in your tenant-aware application action.
 
 Use `db.Transaction(db.Connection(ctx, "tenant"), ...)` for an outer tenant transaction and pass its callback context to the library. It retains an active transaction on the selected connection. Do not only change the request database context for asynchronous processing, because an arbitrary context is not serialized into a queue job.
 

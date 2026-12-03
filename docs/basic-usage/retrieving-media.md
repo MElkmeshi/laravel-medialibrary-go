@@ -3,7 +3,18 @@ title: Retrieving media
 weight: 3
 ---
 
-Once files are associated with your model, retrieve them through the library:
+Once files are associated with your model, use Laravel's relationship API:
+
+```go
+err := model.Load(ctx, &article, "media")
+items, err := model.Related[medialibrary.Media](&article, "media").
+    WhereEq("collection_name", "images").OrderBy("order_column").OrderBy("id").Get(ctx)
+articles, err := model.Query[Article]().With("media").Get(ctx)
+```
+
+The declared relationship includes every collection. Filter and order it explicitly when needed. Register owner models in `laravel.Options.Morphs` to load `Media.Owner`.
+
+The low-level library remains available for custom stores and collection convenience methods. Derive `owner` with `medialibrary.OwnerOf(&article)` and check its error:
 
 ```go
 items, err := library.GetMedia(ctx, owner, "images")

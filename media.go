@@ -2,9 +2,12 @@
 package medialibrary
 
 import (
+	"database/sql/driver"
 	"errors"
 	"strings"
 	"time"
+
+	"go.laravel.com/db"
 )
 
 var (
@@ -21,30 +24,54 @@ type Owner struct {
 	ID   string `json:"id"`
 }
 
-// Media is the portable snapshot used by storage strategies, jobs and custom persistence.
-type Media struct {
-	ID                   int64                        `json:"id"`
-	UUID                 string                       `json:"uuid"`
-	Owner                Owner                        `json:"owner"`
-	Connection           string                       `json:"connection"`
-	CollectionName       string                       `json:"collection_name"`
-	Name                 string                       `json:"name"`
-	FileName             string                       `json:"file_name"`
-	MIMEType             string                       `json:"mime_type"`
-	Size                 int64                        `json:"size"`
-	Disk                 string                       `json:"disk"`
-	ConversionsDisk      string                       `json:"conversions_disk"`
-	OriginalPath         string                       `json:"original_path"`
-	Order                int64                        `json:"order"`
-	Revision             int64                        `json:"revision"`
-	CustomProperties     map[string]any               `json:"custom_properties"`
-	Manipulations        map[string][]Manipulation    `json:"manipulations"`
-	GeneratedConversions map[string]string            `json:"generated_conversions"`
-	ResponsiveImages     map[string][]ResponsiveImage `json:"responsive_images"`
-	Placeholders         map[string]string            `json:"placeholders"`
-	CreatedAt            time.Time                    `json:"created_at"`
-	UpdatedAt            time.Time                    `json:"updated_at"`
+// JSONMap stores an indexed map in a JSON column without hiding its values behind a wrapper.
+type JSONMap[V any] map[string]V
+
+func (m JSONMap[V]) Value() (driver.Value, error) {
+	return (db.JSON[map[string]V]{V: m}).Value()
 }
+
+func (m *JSONMap[V]) Scan(src any) error {
+	var value db.JSON[map[string]V]
+	if err := value.Scan(src); err != nil {
+		return err
+	}
+	*m = value.V
+	return nil
+}
+
+// Media is a native Laravel model shared with processors, jobs and custom stores.
+// Declare []Media on an owner with model:"morph_many,name=owner".
+type Media struct {
+	ID                   int64                      `json:"id"`
+	UUID                 string                     `json:"uuid"`
+	OwnerType            string                     `json:"owner_type"`
+	OwnerID              string                     `json:"owner_id"`
+	Owner                any                        `json:"owner,omitzero" model:"morph_to"`
+	Connection           string                     `json:"connection"`
+	CollectionName       string                     `json:"collection_name"`
+	Name                 string                     `json:"name"`
+	FileName             string                     `json:"file_name"`
+	MIMEType             string                     `json:"mime_type"`
+	Size                 int64                      `json:"size"`
+	Disk                 string                     `json:"disk"`
+	ConversionsDisk      string                     `json:"conversions_disk"`
+	OriginalPath         string                     `json:"original_path"`
+	Order                int64                      `json:"order" db:"order_column"`
+	Revision             int64                      `json:"revision"`
+	CustomProperties     JSONMap[any]               `json:"custom_properties"`
+	Manipulations        JSONMap[[]Manipulation]    `json:"manipulations"`
+	GeneratedConversions JSONMap[string]            `json:"generated_conversions"`
+	ResponsiveImages     JSONMap[[]ResponsiveImage] `json:"responsive_images"`
+	Placeholders         JSONMap[string]            `json:"placeholders"`
+	CreatedAt            time.Time                  `json:"created_at"`
+	UpdatedAt            time.Time                  `json:"updated_at"`
+}
+
+func (Media) TableName() string { return "media" }
+
+// Identity returns the low-level owner identity used by profiles and custom stores.
+func (m Media) Identity() Owner { return Owner{Type: m.OwnerType, ID: m.OwnerID} }
 
 type ResponsiveImage struct {
 	Path   string `json:"path"`
@@ -56,7 +83,7 @@ func (m Media) HasGeneratedConversion(name string) bool { return m.GeneratedConv
 
 // CustomProperty reads a dot-separated path. The boolean distinguishes a missing key from a stored null.
 func (m Media) CustomProperty(key string) (any, bool) {
-	var value any = m.CustomProperties
+	var value any = map[string]any(m.CustomProperties)
 	for _, part := range strings.Split(key, ".") {
 		object, ok := value.(map[string]any)
 		if !ok {

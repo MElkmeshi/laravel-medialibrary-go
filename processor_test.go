@@ -3,6 +3,7 @@ package medialibrary_test
 import (
 	"bytes"
 	"context"
+	"encoding/xml"
 	"errors"
 	"image"
 	"image/color"
@@ -11,6 +12,7 @@ import (
 	"math"
 	"os"
 	"os/exec"
+	"strings"
 	"testing"
 
 	spatieimage "github.com/spatie/image-go"
@@ -190,6 +192,23 @@ func TestRealConversionsAndResponsiveImagesThroughDatabaseWorker(t *testing.T) {
 		if b < 60000 || r > 1000 {
 			t.Fatalf("responsive variant used original pixels instead of converted pixels: %d %d", r, b)
 		}
+	}
+	markup, err := l.ImageHTML(ctx, m, "thumb", map[string]string{"sizes": "50vw"})
+	noError(t, err)
+	token, err := xml.NewDecoder(strings.NewReader(markup)).Token()
+	noError(t, err)
+	imageTag, ok := token.(xml.StartElement)
+	if !ok || imageTag.Name.Local != "img" {
+		t.Fatalf("expected an image element: %s", markup)
+	}
+	attrs := map[string]string{}
+	for _, attribute := range imageTag.Attr {
+		attrs[attribute.Name.Local] = attribute.Value
+	}
+	wantSrcset, err := l.Srcset(ctx, m, "thumb")
+	noError(t, err)
+	if attrs["srcset"] != wantSrcset || attrs["sizes"] != "50vw" {
+		t.Fatalf("responsive attributes changed during rendering: %v", attrs)
 	}
 	noError(t, storage.Use(m.ConversionsDisk).Delete(ctx, m.GeneratedConversions["thumb"]))
 	noError(t, l.Regenerate(ctx, m.ID, []string{"thumb"}, true, false))

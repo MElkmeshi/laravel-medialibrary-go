@@ -270,7 +270,7 @@ func (l *Library) SetOrder(ctx context.Context, owner Owner, collection string, 
 			if err != nil {
 				return err
 			}
-			if seen[id] || m.Owner != owner || m.CollectionName != collection {
+			if seen[id] || m.Identity() != owner || m.CollectionName != collection {
 				return fmt.Errorf("medialibrary: order contains duplicate or foreign media")
 			}
 			seen[id] = true

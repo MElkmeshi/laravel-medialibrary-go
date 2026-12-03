@@ -6,7 +6,7 @@
 
 This package associates files with Laravel Go models. Store originals on any configured disk, organize them in collections, and generate thumbnails and responsive images. Collection profiles, media models, jobs and storage strategies are replaceable.
 
-This is the Go port of [spatie/laravel-medialibrary](https://github.com/spatie/laravel-medialibrary). It uses Laravel Go's native package registrar and explicit owner identities instead of PHP traits. Media Library Pro components are not included.
+This is the Go port of [spatie/laravel-medialibrary](https://github.com/spatie/laravel-medialibrary). It uses Laravel Go's native models, relationships, package registrar and overridable views instead of PHP traits. Media Library Pro components are not included.
 
 ## Support us
 
@@ -21,7 +21,7 @@ We highly appreciate you sending us a postcard from your hometown, mentioning wh
 Requires Go 1.27 and `go.laravel.com v0.1.0`:
 
 ```sh
-go get github.com/spatie/laravel-medialibrary-go@v0.1.0
+go get github.com/spatie/laravel-medialibrary-go@v0.1.1
 ```
 
 Install the package explicitly in `bootstrap/app.go`:
@@ -43,11 +43,21 @@ Run your application's `laravel migrate` command to create the media table. Conv
 
 ## Usage
 
+Declare a native relationship on your model:
+
+```go
+type Article struct {
+    ID int64
+    Media []medialibrary.Media `model:"morph_many,name=owner"`
+}
+```
+
+Attach a file to a saved article:
+
 ```go
 library := medialibrary.From(r)
-owner := medialibrary.Owner{Type: "article", ID: "42"}
 
-media, err := library.AddMedia(owner, "/path/to/photo.jpg").
+media, err := medialibrary.AddMedia(r, &article, "/path/to/photo.jpg").
     PreservingOriginal().
     ToMediaCollection(r, "images")
 if err != nil {
@@ -62,6 +72,10 @@ return web.JSON(map[string]string{"url": url})
 ```
 
 `r` is the handler's `*web.Request`. Jobs and commands pass their `context.Context`. The owner must already be saved. Authorize access to the owner and media in your application.
+
+Load attachments with `model.Load(ctx, &article, "media")`, eager load with `model.Query[Article]().With("media")`, or filter with `model.Related[medialibrary.Media](&article, "media")`. Primary keys and morph names come from Laravel's model metadata. Route keys such as slugs are not attachment identities.
+
+`ImageHTML` renders the native `media-library::image` view. Override it at `resources/views/vendor/media-library/image.html`. See the [upgrade guide](docs/upgrading.md) for the v0.1.1 model and schema changes.
 
 Register conversions and collections at startup:
 
@@ -85,6 +99,8 @@ Read the [documentation in this repository](docs/introduction.md). The documenta
 ## Testing
 
 ```sh
+go vet ./...
+staticcheck ./...
 go test -race ./...
 ```
 

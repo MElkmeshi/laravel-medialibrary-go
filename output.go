@@ -3,10 +3,10 @@ package medialibrary
 import (
 	"archive/zip"
 	"context"
+	"embed"
 	"fmt"
-	"html"
+	"html/template"
 	"io"
-	"maps"
 	"path"
 	"slices"
 	"strconv"
@@ -14,8 +14,27 @@ import (
 
 	"go.laravel.com/mail"
 	"go.laravel.com/storage"
+	"go.laravel.com/view"
 	"go.laravel.com/web"
 )
+
+//go:embed views
+var views embed.FS
+
+// ImageViewData is passed to the media-library::image view.
+type ImageViewData struct {
+	Media      Media
+	URL        string
+	Srcset     template.Srcset
+	Attributes []ImageAttribute
+}
+
+// ImageAttribute has an allowlisted name and an unescaped value.
+// The native template escapes Value when rendering.
+type ImageAttribute struct {
+	Name  template.HTMLAttr
+	Value string
+}
 
 // Download returns a native range-aware download response. The caller must authorize access first.
 func (l *Library) Download(ctx context.Context, m Media, conversion string, inline bool) *web.Response {
@@ -63,35 +82,35 @@ func (l *Library) Srcset(ctx context.Context, m Media, conversion string) (strin
 }
 
 // ImageHTML escapes text and attribute values. Event handlers and URL-bearing custom attributes are not accepted.
-// Applications may render their own template using URL and Srcset instead.
+// Applications may override the native media-library::image view.
 func (l *Library) ImageHTML(ctx context.Context, m Media, conversion string, attributes map[string]string) (string, error) {
 	u, err := l.URL(ctx, m, conversion)
 	if err != nil {
 		return "", err
 	}
-	attrs := map[string]string{"src": u, "alt": m.Name}
+	data := ImageViewData{Media: m, URL: u}
+	attrs := map[string]string{"alt": m.Name}
 	if srcset, err := l.Srcset(ctx, m, conversion); err != nil {
 		return "", err
 	} else if srcset != "" {
-		attrs["srcset"] = srcset
+		data.Srcset = template.Srcset(srcset)
 		attrs["sizes"] = "100vw"
 	}
 	for key, value := range attributes {
 		if !slices.Contains([]string{"alt", "class", "id", "sizes", "loading", "width", "height", "title", "decoding", "fetchpriority"}, key) && !strings.HasPrefix(key, "data-") && !strings.HasPrefix(key, "aria-") {
 			return "", fmt.Errorf("medialibrary: HTML attribute %q is not allowed", key)
 		}
-		if strings.ContainsAny(key, " \t\n\r\"'<>/=") {
+		if strings.IndexFunc(key, func(r rune) bool { return r <= ' ' || r == '\u007f' || strings.ContainsRune("\"'<>/=", r) }) >= 0 {
 			return "", fmt.Errorf("medialibrary: invalid HTML attribute")
 		}
 		attrs[key] = value
 	}
-	var b strings.Builder
-	b.WriteString("<img")
-	for _, key := range slices.Sorted(maps.Keys(attrs)) {
-		b.WriteString(" " + key + "=\"" + html.EscapeString(attrs[key]) + "\"")
+	for key, value := range attrs {
+		data.Attributes = append(data.Attributes, ImageAttribute{Name: template.HTMLAttr(key), Value: value})
 	}
-	b.WriteString(">")
-	return b.String(), nil
+	slices.SortFunc(data.Attributes, func(a, b ImageAttribute) int { return strings.Compare(string(a.Name), string(b.Name)) })
+	markup, err := view.Render(ctx, "media-library::image", data)
+	return string(markup), err
 }
 
 // WriteZIP streams an archive without buffering file contents. Duplicate names receive numbered suffixes.
