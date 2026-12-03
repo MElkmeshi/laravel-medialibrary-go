@@ -3,30 +3,15 @@ title: Customizing the rendered HTML
 weight: 3
 ---
 
-`ImageHTML` accepts `alt`, `class`, `id`, `sizes`, `loading`, `width`, `height`, `title`, `decoding`, `fetchpriority`, `data-*` and `aria-*` attributes. It escapes text and attribute values. Event handlers, arbitrary styles and custom URL attributes are rejected.
-
-```go
-markup, err := library.ImageHTML(ctx, media, "thumb", map[string]string{
-    "class": "article-image",
-    "alt": "Sunrise over the harbor",
-    "width": "368",
-    "height": "232",
-})
-```
-
-For another element or a `<picture>` layout, call `URL` and `Srcset` and render your own Go template. Do not mark user-supplied HTML as trusted. A custom URL strategy must return safe application URLs.
-
-## Overriding the package view
-
-`ImageHTML` renders Laravel Go's `media-library::image` view. Publish its Go template with:
+Whenever you call `ImageHTML`, Media Library renders an `<img>` tag with the media URL and any responsive `srcset`. You can customize its Go template by publishing it:
 
 ```sh
 laravel vendor:publish media-library
 ```
 
-Edit `resources/views/vendor/media-library/image.html` and include your application's views in `laravel.Options.Views`, as with other Laravel Go templates. Application overrides take precedence over the embedded package view.
+This publishes `image.html` to `resources/views/vendor/media-library`. Unlike PHP's four Blade views, Go uses one template for images with or without responsive variants. Edit it and include your application's views in `laravel.Options.Views`.
 
-The view receives `medialibrary.ImageViewData` with `Media`, `URL`, `Srcset` and an ordered slice of `Attributes`. Each attribute has an allowlisted `Name` and an ordinary string `Value`. Keep contextual escaping enabled:
+The view receives `medialibrary.ImageViewData` with `Media`, `URL`, `Srcset` and `Attributes`. For example:
 
 ```html
 <figure>
@@ -34,4 +19,4 @@ The view receives `medialibrary.ImageViewData` with `Media`, `URL`, `Srcset` and
 </figure>
 ```
 
-Custom templates are trusted application code. They must preserve escaping and must not mark user content as trusted HTML.
+Keep Go template escaping enabled for user-supplied values.

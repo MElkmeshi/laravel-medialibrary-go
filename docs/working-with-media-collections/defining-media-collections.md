@@ -3,35 +3,41 @@ title: Defining media collections
 weight: 2
 ---
 
-A media collection can do more than group files by name. Define collections in `Profile.Collections` or `StaticProfile.MediaCollections` to configure validation, disks, fallbacks, retention and conversions:
+A media collection can do more than group files by name. Define collections in a profile to choose a disk, accept certain files or keep only one file:
 
 ```go
-cfg.Profiles["user"] = medialibrary.StaticProfile{
-    MediaCollections: []medialibrary.Collection{{
-        Name: "avatar",
-        Disk: "public",
-        OnlyKeepLatest: 1,
-        AcceptsMIMETypes: []string{"image/jpeg", "image/png"},
-        FallbackURLs: map[string]string{"": "/anonymous.jpg", "thumb": "/anonymous-thumb.jpg"},
-    }},
+func configureCollections(cfg *medialibrary.Config) {
+    cfg.Profiles["user"] = medialibrary.StaticProfile{
+        MediaCollections: []medialibrary.Collection{{
+            Name: "avatar",
+            Disk: "public",
+            OnlyKeepLatest: 1,
+            AcceptsMIMETypes: []string{"image/jpeg", "image/png"},
+            FallbackURLs: map[string]string{"": "/anonymous.jpg", "thumb": "/anonymous-thumb.jpg"},
+        }},
+    }
 }
 ```
 
 ## Getting registered media collections
 
-Keep your profile instance and call `profile.Collections(owner)` to inspect its registrations. Collections may depend on the actual owner ID. Startup does not invoke profiles with a fabricated owner.
+Call `profile.Collections(owner)` to get the registered collections.
 
 ## Defining a fallback URL or path
 
-`FirstURL` and `FirstPath` return the conversion's fallback when the collection is empty. If none is configured for that conversion, they use the `""` fallback. With no fallback they return an empty string. `FallbackPaths` contains application paths, and `FirstPath` returns an empty disk for a fallback.
+When a collection is empty, `FirstURL` and `FirstPath` return its fallback. Set `FallbackURLs` or `FallbackPaths` with conversion names as keys. Use `""` for the original file's fallback. Without a fallback, these methods return an empty string.
 
 ## Only allowing certain files in a collection
 
-Use `AcceptsFile func(Media) bool` for a custom predicate. The pending media includes its owner, filename, MIME type and size. Return false to reject it with `ErrRejected`. Use `AcceptsMIMETypes` when checking only MIME types.
+Use `AcceptsFile func(Media) bool` to decide whether a file should be added. Returning false rejects the file with `ErrRejected`.
+
+## Only allowing certain MIME types in a collection
+
+Set `AcceptsMIMETypes`, as shown above, to accept only those MIME types.
 
 ## Using a specific disk
 
-`Disk` selects the original disk. An explicit disk passed to `ToMediaCollection` overrides it. `ConversionsDisk` selects the disk for conversions and responsive images. Per-upload `StoringConversionsOnDisk` overrides that setting.
+Set `Disk` to store the collection's files on a specific disk. You can override this when adding a file by passing a disk to `ToMediaCollection`. Use `ConversionsDisk` to store converted images on another disk.
 
 ## Single file collections
 
@@ -39,11 +45,11 @@ Set `OnlyKeepLatest: 1` for an avatar or another single-file collection. The pre
 
 ## Limited file collections
 
-Set `OnlyKeepLatest` to a positive number to retain that many items. The oldest IDs are removed first, independently of custom display ordering. Zero means unlimited.
+Set `OnlyKeepLatest` to the number of files you want to keep. Adding another file removes the oldest one. Zero means unlimited.
 
 ## Registering media conversions
 
-Set `Collection.Conversions` to a function returning conversions for the media item. Those conversions join the owner profile's conversions. Names must be unique across both lists.
+Set `Collection.Conversions` to a function returning conversions for the media item. These are added to the profile's conversions.
 
 ## Generating responsive images
 

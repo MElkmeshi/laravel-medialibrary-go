@@ -3,8 +3,6 @@ title: Disable CDN
 weight: 12
 ---
 
-There is no separate CDN toggle in the Go package. URLs come from the configured Laravel disk or `Config.URL` callback.
+The PHP package's CDN setting controls the Sortable script used by Media Library Pro's drag-and-drop components.
 
-To bypass a CDN for one response, stream through an authorized `Download` handler or build an application-origin URL using your own route. `ReadStream` reads from storage directly and does not make a public CDN request.
-
-If the application needs both origin and CDN URLs, keep that policy in an explicit URL function rather than mutating shared configuration during a request.
+Media Library Pro components are not included in the Go package, so there is no Sortable CDN script to disable. To customize media file URLs, see [generating custom URLs](generating-custom-urls.md).

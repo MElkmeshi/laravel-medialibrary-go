@@ -6,18 +6,24 @@ weight: 2
 Use the conversion's name to retrieve its URL, disk path or stream:
 
 ```go
-url, err := library.URL(ctx, media, "thumb")
-disk, key, err := library.Path(media, "thumb")
-stream, err := library.ReadStream(ctx, media, "thumb")
+func thumbnailURL(ctx context.Context, media medialibrary.Media) (string, error) {
+    return medialibrary.From(ctx).URL(ctx, media, "thumb")
+}
 ```
 
-Conversions are queued by default. Until the worker records a generated conversion, these methods return `ErrConversion`. The Go port does not return a speculative URL for a file that does not exist yet.
+Use `Path(media, "thumb")` for the disk and key, or `ReadStream(ctx, media, "thumb")` to read the file. Close the stream when finished.
+
+## Checking whether a queued conversion is ready
+
+Conversions are queued by default. Until the worker generates a conversion, these methods return `ErrConversion`, rather than PHP's URL to a not-yet-generated file.
 
 Check `media.HasGeneratedConversion("thumb")`, or choose an available derivative and fall back to the original:
 
 ```go
-name := media.AvailableConversion("small", "thumb")
-url, err := library.URL(ctx, media, name)
+func availableURL(ctx context.Context, media medialibrary.Media) (string, error) {
+    name := media.AvailableConversion("small", "thumb")
+    return medialibrary.From(ctx).URL(ctx, media, name)
+}
 ```
 
-The first generated conversion in your list wins. An empty result means the original. Reload the media with `Find` after a worker finishes. The generated flag describes saved metadata, not a live storage existence check.
+The first available conversion in your list is used, falling back to the original. Reload the media with `Find` after a worker finishes to see its generated conversions.

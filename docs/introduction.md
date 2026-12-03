@@ -3,7 +3,9 @@ title: Introduction
 weight: 1
 ---
 
-Media Library associates files with Laravel Go models. It stores originals on your configured disks and can generate conversions and responsive images.
+This package associates files of any kind with Laravel Go models through a fluent API.
+
+Here are a few quick examples:
 
 ```go
 func attachImage(ctx context.Context, article *Article) (medialibrary.Media, error) {
@@ -12,12 +14,36 @@ func attachImage(ctx context.Context, article *Article) (medialibrary.Media, err
 }
 ```
 
-Import `context` and `github.com/spatie/laravel-medialibrary-go`. `Article` is your saved native Laravel Go model. Declare `Media []medialibrary.Media` with the `model:"morph_many,name=owner"` tag, then load attachments with `model.Load(ctx, article, "media")`. The package derives the primary key and morph name rather than requiring a manually assembled identity. The function returns the attached media or an error to its caller.
+Import `context` and `github.com/spatie/laravel-medialibrary-go`. `Article` is your saved Laravel Go model. See [preparing your model](basic-usage/preparing-your-model.md).
 
-The original is written to the configured disk during attachment. The local source is removed after the database transaction commits. Use `PreservingOriginal()` to keep it.
+It can also handle uploads straight from a request:
 
-Start with [requirements](requirements.md) and [installation](installation-setup.md), then [prepare your model](basic-usage/preparing-your-model.md).
+```go
+func attachUpload(ctx context.Context, article *Article, file *multipart.FileHeader) (medialibrary.Media, error) {
+    return medialibrary.AddMediaFromUpload(ctx, article, file).
+        ToMediaCollection(ctx, "images")
+}
+```
 
-This is a Go port of the open source PHP package, not a bridge to a PHP application. It uses `go.laravel.com v0.1.0`, native model relationships, jobs, filesystem drivers and overridable views. There is no trait, facade or Composer discovery. Media Library Pro upload components and temporary-upload sessions are not part of this package.
+Import `mime/multipart` for this example.
 
-The documentation keeps the PHP package's chapter hierarchy. Go-specific changes and operational limits are described on the relevant pages and in [upgrading](upgrading.md).
+Want to store large files on another filesystem? No problem:
+
+```go
+func attachDownload(ctx context.Context, article *Article, path string) (medialibrary.Media, error) {
+    return medialibrary.AddMedia(ctx, article, path).
+        ToMediaCollection(ctx, "downloads", "s3")
+}
+```
+
+File storage is handled by Laravel's filesystem, so you can plug in any disk you've configured.
+
+The package can also generate derived images such as thumbnails for images, videos and PDFs. Once you've [defined a conversion](converting-images/defining-conversions.md), you can fetch it like this:
+
+```go
+func thumbnailURL(ctx context.Context, media medialibrary.Media) (string, error) {
+    return medialibrary.From(ctx).URL(ctx, media, "thumb")
+}
+```
+
+Media Library Pro's PHP, Blade, Vue and React upload components are not included in this Go package.

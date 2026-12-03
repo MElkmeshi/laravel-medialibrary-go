@@ -3,39 +3,33 @@ title: Cleaning up media
 weight: 14
 ---
 
-Remove files and records through the library so both sides are maintained:
+Media Library ships with commands for cleaning up stale files and clearing collections, in addition to [regenerating images](../converting-images/regenerating-images.md).
 
-```go
-return library.Delete(ctx, media.ID)
-```
+## Cleaning deprecated conversions and orphaned files
 
-To clear a collection while keeping selected media:
-
-```go
-return library.ClearMediaCollection(ctx, owner, "images", keepID)
-```
-
-The optional IDs are retained. Pass `"*"` to clear all collections for an owner. Your application's model-deletion action must call this explicitly.
-
-## Removing deprecated conversions
+When you remove a conversion from a profile, run `media-library:clean`:
 
 ```sh
 laravel media-library:clean --dry-run
 laravel media-library:clean --model=article --collection=images
 ```
 
-This removes tracked derivatives whose conversion no longer exists in the current profile. It does not remove originals. Use `--ids`, `--disk` and `--starting-from-id` to narrow a selection.
+This removes files for conversions that no longer exist in the current profile. It does not remove originals. Preview changes with `--dry-run`.
 
-## Removing orphaned files
+### Filtering by model, collection, or disk
 
-Database transactions cannot roll back a completed filesystem write. An outer rollback or a failed post-commit deletion can leave unreferenced files. To scan for them, configure a dedicated nonempty `Config.Prefix` owned only by this media library, then inspect a dry run:
+Use `--model`, `--collection`, `--disk`, `--ids` and `--starting-from-id` to narrow the selection. The starting ID is excluded.
+
+### Removing orphaned files
+
+Unlike PHP's command, orphan scanning is opt-in with `--orphans`. Configure a dedicated, nonempty `Config.Prefix` used only by this media library, then preview the scan:
 
 ```sh
 laravel media-library:clean --orphans --disk=public --dry-run
 ```
 
-Orphan scans only support disk filtering. They compare all current media references before selecting untracked files below the dedicated prefix. Never point this at a prefix shared with another database, application or storage owner. Pause writers during an orphan cleanup, because a file may be written before its database record commits.
+Orphan scans only support disk filtering. Never use a prefix shared with another application or database. Pause uploads during cleanup so a file written before its database record commits is not mistaken for an orphan.
 
-## Clearing media in bulk
+## Clearing collections from the command line
 
-`laravel media-library:clear --model=article --collection=images --dry-run` prints selected IDs. Remove `--dry-run` to delete them. Production maintenance requires `--force`. All three commands walk bounded ID-ordered pages and use the configured store.
+Use `laravel media-library:clear --model=article --collection=images --dry-run` to preview clearing a collection. Remove `--dry-run` to delete the selected media and its files. Production maintenance requires `--force`.

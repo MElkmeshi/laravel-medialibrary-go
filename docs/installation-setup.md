@@ -39,21 +39,31 @@ The package registers its `media` table migrations, including the v0.1.1 migrati
 There is no config publishing command in Go. Pass configuration callbacks to `New`. They run after environment defaults:
 
 ```go
-medialibrary.New(func(cfg *medialibrary.Config) {
-    cfg.Disk = "public"
-    cfg.MaxFileSize = 20 << 20
-    cfg.QueueConversions = false
-})
+func mediaPackage() *medialibrary.Package {
+    return medialibrary.New(func(cfg *medialibrary.Config) {
+        cfg.Disk = "public"
+        cfg.MaxFileSize = 20 << 20
+        cfg.QueueConversions = false
+    })
+}
 ```
 
 `DefaultConfig()` exposes all defaults. The default disk is `public`, the maximum upload size is 10 MiB, and conversions are queued. Conversion files use the original disk unless another disk is selected.
 
 Environment settings are `MEDIA_DISK`, `MEDIA_CONVERSIONS_DISK`, `MEDIA_MAX_FILE_SIZE` in bytes, `MEDIA_QUEUE_CONNECTION`, `MEDIA_QUEUE`, `QUEUE_CONVERSIONS_BY_DEFAULT`, `MEDIA_VERSION_URLS` and `MEDIA_PREFIX`. Invalid typed values stop startup.
 
-Configure every named disk in Laravel's filesystem settings. Public local disks need a mount. Private files should be served through an authorized download route or a supported temporary URL.
+## Adding a media disk
 
-## Preparing the queue
+Configure every named disk in Laravel's filesystem settings. Public local disks need a mount. Serve private files through an authorized download route or a supported temporary URL.
 
-For database queues, register a host migration calling `queue.CreateTables(ctx)`. Select your Laravel queue connection and run `laravel queue:work`. Package jobs are registered automatically, including replacement types supplied through `JobFactory`.
+## Setting up a queue
 
-Laravel waits for the outermost transaction to commit before dispatching queued jobs. Synchronous conversions intentionally run inside the current transaction and can see uncommitted records.
+For database queues, register a migration calling `queue.CreateTables(ctx)`. Select your Laravel queue connection and run `laravel queue:work`. Package jobs are registered automatically.
+
+## Setting up optimization tools
+
+Install the binaries used by [Image Optimizer Go](https://spatie.be/docs/image-optimizer-go/v1/installation-and-setup) to optimize converted images.
+
+## Installing Media Library Pro
+
+Media Library Pro's upload components are not included in the Go package.

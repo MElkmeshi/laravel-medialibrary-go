@@ -7,28 +7,48 @@ When you change a conversion, existing files are not regenerated until you reque
 
 ```sh
 laravel media-library:regenerate
-laravel media-library:regenerate --model=article --only=thumb,banner
-laravel media-library:regenerate --ids=1,7 --only-missing
-laravel media-library:regenerate --starting-from-id=100 --queue-all
-laravel media-library:regenerate --with-responsive-images --dry-run
 ```
 
-Use `--collection` and `--disk` to filter originals. `--starting-from-id` resumes strictly after that media ID. `--dry-run` prints selected IDs without changing files. Production maintenance requires `--force` unless it is a dry run.
+Pass `--dry-run` to print selected IDs without changing files. Do not regenerate, rename or delete the same media item concurrently.
 
-`--only-missing` checks both generated metadata and storage existence. `--queue-all` overrides synchronous conversion settings. `--with-responsive-images` also regenerates the original's responsive variants.
+## Limiting by model
 
-You can also call the library directly:
+Use `--model=article` to regenerate media attached to that model type. Use `--collection` or `--disk` to narrow the selection further.
+
+## Specific media IDs
+
+Pass a comma-separated list, such as `--ids=1,7`, to regenerate specific media items.
+
+## Specific conversions
+
+Use `--only=thumb,banner` to regenerate only those conversions.
+
+## Missing conversions only
+
+Pass `--only-missing` to skip conversions that are already generated and exist on disk.
+
+## Including responsive images
+
+Pass `--with-responsive-images` to also regenerate responsive variants of the original.
+
+## Resuming from a specific ID
+
+Use `--starting-from-id=100` to resume after that media ID. The starting ID itself is excluded.
+
+## Queueing all conversions & running in production
+
+`--queue-all` queues conversions even if they are configured to run synchronously. In production, pass `--force` unless this is a dry run:
+
+```sh
+laravel media-library:regenerate --queue-all --force
+```
+
+You can also regenerate a media item's conversions directly:
 
 ```go
-return library.Regenerate(ctx, media.ID, []string{"thumb"}, true, false)
+func regenerateThumbnail(ctx context.Context, media medialibrary.Media) error {
+    return medialibrary.From(ctx).Regenerate(ctx, media.ID, []string{"thumb"}, true, false)
+}
 ```
 
-Or regenerate all media:
-
-```go
-return library.RegenerateAll(ctx, nil, false, true)
-```
-
-The boolean arguments are `onlyMissing` and `queueAll`. Empty conversion names select every current conversion. Bulk operations walk bounded, ID-ordered pages and work with custom stores.
-
-Run regeneration jobs serially per media ID. Concurrent regeneration, rename and deletion of the same media are not an atomic filesystem operation. Metadata uses revision checks, but those checks cannot undo a file another worker has already overwritten.
+The boolean arguments are `onlyMissing` and `queueAll`. An empty list of conversion names selects every conversion. `RegenerateAll` takes the same selection of names and booleans for all media items.

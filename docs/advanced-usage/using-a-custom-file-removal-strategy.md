@@ -5,14 +5,10 @@ weight: 5
 
 The default strategy removes the original and every tracked conversion and responsive image. It deletes exact files, not directories, so another media item's files in a shared directory survive.
 
-Replace `Config.RemoveFiles` to use another policy:
+This matches PHP's `FileBaseFileRemover`. You do not need to select a different remover for shared directories.
 
-```go
-cfg.RemoveFiles = func(ctx context.Context, media medialibrary.Media) error {
-    return storage.Use(media.Disk).Delete(ctx, media.OriginalPath)
-}
-```
+## Writing your own file remover
 
-This example intentionally leaves derivatives behind. A real replacement must remove or archive all files it owns and return failures. The callback runs after the outermost database transaction commits. A rollback never deletes the original.
+Replace `Config.RemoveFiles` with a `func(context.Context, Media) error` to use another removal policy, such as archiving files instead of deleting them. Your function is responsible for the original, conversions and responsive images.
 
-After-commit cleanup cannot roll back an already committed database deletion. Laravel reports those callback failures to its error reporter. Monitor that reporter and use a dedicated-prefix orphan scan to recover leftovers when appropriate. Configure your own durable cleanup action if your storage requires retries independent of the request.
+The callback runs after the database transaction commits. Return cleanup errors so Laravel can report them. See [cleaning up media](cleaning-up-media.md) to recover orphaned files.

@@ -3,24 +3,46 @@ title: Consuming events
 weight: 8
 ---
 
-Media Library dispatches native Laravel events:
+Media Library dispatches six events you can listen for in your application.
 
-- `MediaAdded` contains the saved media, after the original is stored.
-- `ConversionStarting` contains the media and conversion name, before conversion begins.
-- `ConversionCompleted` contains the media and conversion name, after its file and metadata are saved.
-- `ResponsiveImagesGenerated` contains the media and source conversion name.
-- `CollectionCleared` contains the owner and collection name.
-- `MediaDeleted` contains the deleted snapshot, after file cleanup succeeds.
+### `MediaAdded`
 
-Register typed listeners in your application:
+Dispatched after a media file has been stored. `Media` contains the saved media item.
+
+### `ConversionStarting`
+
+Dispatched right before a conversion starts. Contains the media and conversion name.
+
+### `ConversionCompleted`
+
+Dispatched after a conversion finishes. Contains the media and conversion name.
+
+### `ResponsiveImagesGenerated`
+
+Dispatched after responsive images have been generated. Contains the media and source conversion name.
+
+### `CollectionCleared`
+
+Dispatched after a collection is cleared. Contains the owner and collection name.
+
+### `MediaDeleted`
+
+Dispatched after a media item and its files have been deleted. Contains the deleted media item.
+
+## Listening for events
+
+Register typed listeners in your package's `Register` method:
 
 ```go
-app.Listeners(laravel.Listen(func(ctx context.Context, e medialibrary.MediaAdded) error {
-    slog.InfoContext(ctx, "Media stored", "id", e.Media.ID)
+type MediaEvents struct{}
+
+func (MediaEvents) Register(app *laravel.Registrar) error {
+    app.Listeners(laravel.Listen(func(ctx context.Context, e medialibrary.MediaAdded) error {
+        slog.InfoContext(ctx, "Media stored", "id", e.Media.ID)
+        return nil
+    }))
     return nil
-}))
+}
 ```
 
-Here `app` is your `*laravel.Registrar`. Laravel Go does not discover listener classes. Events dispatched inside a database transaction wait for its commit. After-commit listener failures go to Laravel's error reporter rather than undoing committed data.
-
-The Go events carry portable snapshots and conversion names rather than temporary local paths or PHP class instances. Re-read current media when your listener needs changes made by another worker.
+Add `MediaEvents{}` to your application's packages. Go listeners are registered explicitly rather than discovered automatically. Events dispatched inside a database transaction wait for its commit.

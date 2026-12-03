@@ -4,9 +4,9 @@
 [![Tests](https://img.shields.io/github/actions/workflow/status/spatie/laravel-medialibrary-go/ci.yml?branch=main&style=flat-square)](https://github.com/spatie/laravel-medialibrary-go/actions/workflows/ci.yml)
 [![Go Reference](https://pkg.go.dev/badge/github.com/spatie/laravel-medialibrary-go.svg)](https://pkg.go.dev/github.com/spatie/laravel-medialibrary-go)
 
-This package associates files with Laravel Go models. Store originals on any configured disk, organize them in collections, and generate thumbnails and responsive images. Collection profiles, media models, jobs and storage strategies are replaceable.
+This package can associate all sorts of files with Laravel Go models. It provides a simple API to work with them. Store files on any configured disk and generate thumbnails and responsive images.
 
-This is the Go port of [spatie/laravel-medialibrary](https://github.com/spatie/laravel-medialibrary). It uses Laravel Go's native models, relationships, package registrar and overridable views instead of PHP traits. Media Library Pro components are not included.
+This is the Go version of [spatie/laravel-medialibrary](https://github.com/spatie/laravel-medialibrary). Media Library Pro components are not included.
 
 ## Support us
 
@@ -70,30 +70,32 @@ func attachPhoto(r *web.Request, article *Article) *web.Response {
 }
 ```
 
-`r` is the handler's `*web.Request`. Jobs and commands pass their `context.Context`. The owner must already be saved. Authorize access to the owner and media in your application.
+`r` is the handler's `*web.Request`. Jobs and commands pass their `context.Context`. The model must already be saved.
 
-Load attachments with `model.Load(ctx, &article, "media")`, eager load with `model.Query[Article]().With("media")`, or filter with `model.Related[medialibrary.Media](&article, "media")`. Primary keys and morph names come from Laravel's model metadata. Route keys such as slugs are not attachment identities.
+Load attachments with `model.Load(ctx, &article, "media")` or eager load with `model.Query[Article]().With("media")`.
 
 `ImageHTML` renders the native `media-library::image` view. Override it at `resources/views/vendor/media-library/image.html`. See the [upgrade guide](docs/upgrading.md) for the v0.1.1 model and schema changes.
 
-Register conversions and collections at startup:
+Register conversions and collections when installing the package:
 
 ```go
-medialibrary.New(func(cfg *medialibrary.Config) {
-    cfg.Profiles["article"] = medialibrary.StaticProfile{
-        MediaCollections: []medialibrary.Collection{
-            {Name: "images", AcceptsMIMETypes: []string{"image/jpeg", "image/png"}},
-        },
-        MediaConversions: []medialibrary.Conversion{
-            {Name: "thumb", Width: 368, Height: 232, Fit: "crop"},
-        },
-    }
-})
+func mediaPackage() *medialibrary.Package {
+    return medialibrary.New(func(cfg *medialibrary.Config) {
+        cfg.Profiles["article"] = medialibrary.StaticProfile{
+            MediaCollections: []medialibrary.Collection{
+                {Name: "images", AcceptsMIMETypes: []string{"image/jpeg", "image/png"}},
+            },
+            MediaConversions: []medialibrary.Conversion{
+                {Name: "thumb", Width: 368, Height: 232, Fit: "crop"},
+            },
+        }
+    })
+}
 ```
 
-Conversions are queued by default. Configure Laravel's queue and run a worker, or set `cfg.QueueConversions = false` for synchronous processing. Workers resolve current profiles and media metadata when they execute.
+Conversions are queued by default. Configure Laravel's queue and run a worker, or set `cfg.QueueConversions = false` for synchronous processing.
 
-Read the [documentation in this repository](docs/introduction.md). The documentation follows the PHP package's chapters with Go examples.
+Read the [documentation](https://spatie.be/docs/laravel-medialibrary-go/v1/introduction) for more examples.
 
 ## Testing
 

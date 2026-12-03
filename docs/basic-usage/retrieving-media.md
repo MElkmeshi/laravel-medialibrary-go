@@ -3,38 +3,67 @@ title: Retrieving media
 weight: 3
 ---
 
-Once files are associated with your model, use Laravel's relationship API:
+To retrieve files from the default collection, use `GetMedia`:
 
 ```go
-err := model.Load(ctx, &article, "media")
-items, err := model.Related[medialibrary.Media](&article, "media").
-    WhereEq("collection_name", "images").OrderBy("order_column").OrderBy("id").Get(ctx)
-articles, err := model.Query[Article]().With("media").Get(ctx)
+func files(ctx context.Context, article *Article) ([]medialibrary.Media, error) {
+    owner, err := medialibrary.OwnerOf(article)
+    if err != nil {
+        return nil, err
+    }
+    return medialibrary.From(ctx).GetMedia(ctx, owner, "default")
+}
 ```
 
-The declared relationship includes every collection. Filter and order it explicitly when needed. Register owner models in `laravel.Options.Morphs` to load `Media.Owner`.
+Pass `"*"` to retrieve files across all collections. `GetMedia` returns an empty slice when no media exists. Use `HasMedia(ctx, owner, "images")` to check whether a model has media in a collection.
 
-The low-level library remains available for custom stores and collection convenience methods. Derive `owner` with `medialibrary.OwnerOf(&article)` and check its error:
+You can also use Laravel's relationship API. `model.Load(ctx, article, "media")` loads all attached media, and `model.Query[Article]().With("media")` eager loads it.
+
+## URLs and paths
+
+You can get the URL or disk path of a media item with `URL` and `Path`:
 
 ```go
-items, err := library.GetMedia(ctx, owner, "images")
-first, err := library.First(ctx, owner, "images")
-last, err := library.Last(ctx, owner, "images")
-exists, err := library.HasMedia(ctx, owner, "images")
+func publicURL(ctx context.Context, media medialibrary.Media) (string, error) {
+    return medialibrary.From(ctx).URL(ctx, media, "")
+}
 ```
 
-`GetMedia` returns an empty slice when no media exists. `First` and `Last` return `fs.ErrNotExist`. Pass `"*"` to select every collection. An empty collection name selects `default`.
+`Path(media, "")` returns the disk name and disk-relative key, not a local filename. Pass a conversion name instead of `""` to select a converted image.
+
+`TemporaryURL` works with disks that support temporary URLs. Set `Config.VersionURLs` to `true` for cache-busting query strings based on the media's update time.
+
+Since grabbing the first or last item is so common, there are `First`, `FirstURL` and `Last` shortcuts on the library. Pass the result of `Last` to `URL` for its URL. `First` and `Last` return `fs.ErrNotExist` for an empty collection.
+
+## Names and filenames
+
+Every media item has a `Name` and a `FileName`. By default, the name is the original filename without its extension. Change the name and call `Save`:
 
 ```go
-url, err := library.URL(ctx, media, "")
-disk, key, err := library.Path(media, "")
-stream, err := library.ReadStream(ctx, media, "")
+func renameDisplayName(ctx context.Context, media medialibrary.Media) error {
+    media.Name = "new name"
+    return medialibrary.From(ctx).Save(ctx, &media)
+}
 ```
 
-Close the stream when finished. A path is a disk-relative key, not a local OS filename. Pass a conversion name instead of `""` to select a derivative.
+Set `UsingName("new name")` or `UsingFileName("otherFileName.txt")` when adding a file. To rename an existing file on disk, use `Rename(ctx, media.ID, "newFileName.jpg")` rather than changing the field directly.
 
-`TemporaryURL` uses the selected disk's temporary-URL support. Unsupported disks return an error. Set `VersionURLs` to append the media update timestamp as `?v=...` to ordinary generated URLs.
+You can customize filename sanitization with `SanitizingFileName`. This replaces the default sanitizer, including its extension checks. Make sure your callback rejects unsafe filenames. Configure `DisallowedExtensions` or `AllowedExtensions` to change the default extension policy.
 
-`Media` contains the name, filename, MIME type, size, owner, custom properties and generated paths. Change display metadata and call `Save`. Use `Rename` to change physical filenames. Stale saves return `ErrConflict` instead of overwriting newer metadata.
+## Size and MIME type
 
-`Delete` removes one association and its tracked files. `ClearMediaCollection` removes a collection and accepts IDs to retain. Deletion removes exact paths, never every file in a shared directory.
+`media.Size` is the file size in bytes. `media.MIMEType` contains its MIME type, such as `"image/jpeg"`.
+
+## Deleting media
+
+Delete a media item with `Delete`. Its original, conversions and responsive images are removed too:
+
+```go
+func deleteFile(ctx context.Context, media medialibrary.Media) error {
+    return medialibrary.From(ctx).Delete(ctx, media.ID)
+}
+```
+
+Deleting an owner model does not automatically delete its media in Go. Call `ClearMediaCollection(ctx, owner, "*")` in your model-deletion action when you want that behavior.
+
+Use `ClearMediaCollection(ctx, owner, "images")` to delete every file in a collection. Pass media IDs as additional arguments to keep those items.

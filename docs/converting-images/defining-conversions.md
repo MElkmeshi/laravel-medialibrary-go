@@ -12,13 +12,15 @@ Under the hood, the default processor uses [spatie/image-go](https://github.com/
 Define conversions in the owner's profile:
 
 ```go
-cfg.Profiles["article"] = medialibrary.StaticProfile{
-    MediaConversions: []medialibrary.Conversion{{
-        Name: "thumb", Width: 368, Height: 232, Fit: "crop",
-        Manipulations: []medialibrary.Manipulation{
-            {Operation: "sharpen", Arguments: []float64{10}},
-        },
-    }},
+func configureConversions(cfg *medialibrary.Config) {
+    cfg.Profiles["article"] = medialibrary.StaticProfile{
+        MediaConversions: []medialibrary.Conversion{{
+            Name: "thumb", Width: 368, Height: 232,
+            Manipulations: []medialibrary.Manipulation{
+                {Operation: "sharpen", Arguments: []float64{10}},
+            },
+        }},
+    }
 }
 ```
 
@@ -28,20 +30,26 @@ Use `Format: "webp"` to select a format, or `KeepOriginalFormat: true` to retain
 
 ## Using multiple conversions
 
-Return as many conversions as needed. Each name must be unique, including names added by collection-level callbacks. Set `Manipulations` to an ordered list of operations. The [API reference](../api/defining-conversions.md) lists persistable operations. For the rest of Image's API, customize the default processor's image callback.
+You can register as many conversions as you need. Add each one to `MediaConversions` with its own name. Set `Manipulations` to apply effects such as sepia, borders or cropping. See the [API reference](../api/defining-conversions.md) for the available operations.
 
 ## Performing conversions on specific collections
 
-An empty `Collections` list applies to every collection. Set `Collections: []string{"images", "downloads"}` to restrict it. Collection-level conversions apply only to that collection.
+By default, a conversion runs on files in every collection. Set `Collections: []string{"images", "downloads"}` to restrict it to those collections.
 
-## Using media properties in a conversion
+## Using a specific disk
 
-Implement `Profile.Conversions(media Media)` or `Collection.Conversions` to inspect custom properties, the owner ID, collection, name or MIME type. Workers read the current saved media and invoke this function again.
+Set a collection's `ConversionsDisk` to store its conversions on a different disk than its originals.
 
 ## Queuing conversions
 
 Conversions are queued by default. Set `Config.QueueConversions = false` to run them synchronously. To override one conversion, set `Queued: new(false)` or `Queued: new(true)`. Go 1.27 permits pointers to these literal values.
 
-The package does not start a worker for you. Configure a durable Laravel queue connection, migrate its tables when needed, and run `laravel queue:work`. A synchronous conversion returns its error to the caller. A queued conversion follows the job's retry policy.
+Configure Laravel's queue connection and run `laravel queue:work` to process queued conversions.
 
-PHP's deferred-after-response execution is not exposed. Choose an explicit queue or synchronous execution instead. Do not put request state or closures in a serialized job.
+## Deferred conversions
+
+Go does not have PHP's deferred-after-response conversion mode. Use queued or synchronous conversions instead.
+
+## Using media properties in a conversion
+
+Implement `Profile.Conversions(media Media)` or `Collection.Conversions` when a conversion depends on the media's properties, such as its owner or custom properties.

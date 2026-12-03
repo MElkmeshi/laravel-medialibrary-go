@@ -6,24 +6,41 @@ weight: 3
 Sometimes you only want to tweak a single image rather than every image on a model. Attach media-specific manipulations when adding it:
 
 ```go
-media, err := library.AddMedia(owner, pathToFile).
-    WithManipulations(map[string][]medialibrary.Manipulation{
-        "thumb": {{Operation: "orientation", Arguments: []float64{90}}},
-    }).ToMediaCollection(ctx, "images")
+func addRotatedPhoto(ctx context.Context, article *Article, pathToFile string) (medialibrary.Media, error) {
+    return medialibrary.AddMedia(ctx, article, pathToFile).
+        WithManipulations(map[string][]medialibrary.Manipulation{
+            "thumb": {{Operation: "orientation", Arguments: []float64{90}}},
+        }).ToMediaCollection(ctx, "images")
+}
 ```
 
-The keys are conversion names. Media-specific manipulations run before the conversion's own manipulation list and dimensions. Operations are ordered, not a Go map of method names. The [conversion API](../api/defining-conversions.md) lists accepted operations and arguments.
+The keys are conversion names. Media Library runs these manipulations first, then applies the conversion's own manipulations. The [conversion API](../api/defining-conversions.md) lists accepted operations and arguments.
+
+You can also update manipulations on an existing media item. Saving it triggers conversion regeneration:
+
+```go
+func rotateThumbnail(ctx context.Context, media medialibrary.Media) error {
+    media.Manipulations = map[string][]medialibrary.Manipulation{
+        "thumb": {{Operation: "orientation", Arguments: []float64{90}}},
+    }
+    return medialibrary.From(ctx).Save(ctx, &media)
+}
+```
 
 ## Targeting multiple conversions
 
-Add an entry for each conversion you want to change. Use `"*"` to apply operations to every conversion. Wildcard operations run first, then the conversion-specific list, then the profile's conversion settings.
+Add an entry for each conversion you want to change.
+
+## Applying manipulations to all conversions with `*`
+
+Use `"*"` to apply operations to every conversion. Wildcard manipulations run before conversion-specific ones:
 
 ```go
-media.Manipulations = map[string][]medialibrary.Manipulation{
-    "*": {{Operation: "orientation", Arguments: []float64{90}}},
-    "thumb": {{Operation: "greyscale"}},
+func rotateAll(ctx context.Context, media medialibrary.Media) error {
+    media.Manipulations = map[string][]medialibrary.Manipulation{
+        "*": {{Operation: "orientation", Arguments: []float64{90}}},
+        "thumb": {{Operation: "greyscale"}},
+    }
+    return medialibrary.From(ctx).Save(ctx, &media)
 }
-err = library.Save(ctx, &media)
 ```
-
-Saving changed manipulations requests regeneration using the current profile. Workers re-read the persisted specification. No live Image object, driver or callback is serialized. Do not accept unrestricted image operations directly from a public request. Validate which operations and values your application allows.

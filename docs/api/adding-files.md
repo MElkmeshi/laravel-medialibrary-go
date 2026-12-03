@@ -3,42 +3,92 @@ title: Adding files
 weight: 1
 ---
 
-All add methods return a single-use `*FileAdder`. They do not perform I/O until `ToMediaCollection`.
+Adding a file to Media Library follows a simple three-step chain. Pick a starting method, chain any middle methods you need, and end with a finishing method:
 
-The model-first functions take context and a saved model pointer, for example `medialibrary.AddMedia(ctx, &article, localPath)` or `medialibrary.AddMediaFromString(ctx, &article, text)`. Every starting method below has this form as a package function. Primary keys and morph aliases use Laravel's model metadata, not route keys.
-
-The following lower-level methods on `*Library` accept an explicit `Owner`. Use `OwnerOf(&article)` to derive it when selecting a named connection or a custom store.
+```go
+func addFile(ctx context.Context, article *Article, pathToFile string) (medialibrary.Media, error) {
+    return medialibrary.AddMedia(ctx, article, pathToFile).
+        UsingName("My file").
+        ToMediaCollection(ctx, "downloads")
+}
+```
 
 ## Starting methods
 
-- `AddMedia(owner, localPath)` reads a local file and removes the source after commit.
-- `AddMediaFromDisk(owner, key, disk)` reads a configured storage disk and removes the source after commit.
-- `AddMediaFromURL(owner, url)` streams a trusted HTTP(S) URL through the configured downloader.
-- `AddMediaFromStream(owner, filename, reader)` reads an `io.Reader`. The caller retains ownership of that reader.
-- `AddMediaFromUpload(owner, header)` opens a `*multipart.FileHeader` from your validated request.
-- `AddMediaFromString(owner, text)` stores a string as `text.txt` unless renamed.
-- `AddMediaFromBase64(owner, filename, encoded)` accepts standard base64 or a base64 data URI. Invalid data returns a decoding error.
+These package functions take a context and saved model pointer, followed by the source:
 
-The owner must have nonempty type and ID values. The final read is limited to `MaxFileSize + 1`, then oversized inputs return `ErrTooLarge`. Inputs are buffered up to that limit. Original media is not an unbounded-memory streaming upload API.
+### `AddMedia`
+
+`AddMedia(ctx, article, localPath)` adds a local file. By default, the source is removed after the transaction commits.
+
+### `AddMediaFromURL`
+
+`AddMediaFromURL(ctx, article, url)` downloads an HTTP(S) URL. Only pass trusted URLs, or use a downloader with a strict host allowlist to prevent SSRF.
+
+### `AddMediaFromDisk`
+
+`AddMediaFromDisk(ctx, article, key, disk)` adds a file from a configured storage disk. Unless you call `PreservingOriginal`, the source is removed afterward.
+
+### `AddMediaFromUpload`
+
+`AddMediaFromUpload(ctx, article, header)` adds a `*multipart.FileHeader` from your request. Iterate over uploaded files to add several attachments.
+
+### `AddMediaFromBase64`
+
+`AddMediaFromBase64(ctx, article, filename, encoded)` decodes standard base64 or a base64 data URI.
+
+### `AddMediaFromString`
+
+`AddMediaFromString(ctx, article, text)` creates a file named `text.txt`. Use `UsingFileName` to change it.
+
+### `AddMediaFromStream`
+
+`AddMediaFromStream(ctx, article, filename, reader)` adds an `io.Reader`. The caller is responsible for closing it.
+
+The same starting methods are available on `*Library` with an explicit `Owner` instead of context and model. Use `OwnerOf` to derive the identity when selecting a named database connection.
 
 ## Middle methods
 
-- `PreservingOriginal()` keeps local and disk sources.
-- `UsingName(name)` sets display metadata.
-- `UsingFileName(filename)` selects the filename before sanitization.
-- `WithCustomProperties(map[string]any)` stores JSON metadata.
-- `WithManipulations(map[string][]Manipulation)` stores wildcard or conversion-specific operations.
-- `StoringConversionsOnDisk(disk)` overrides the derivative disk for this upload.
-- `WithResponsiveImages()` requests responsive variants of the original.
-- `SetOrder(order)` selects the initial display order.
-- `SanitizingFileName(func(string) (string, error))` replaces the filename sanitizer and its extension policy.
+### `PreservingOriginal`
+
+Keeps the original file in place instead of deleting it after storing.
+
+### `UsingName`
+
+Sets the display name, which defaults to the filename without its extension.
+
+### `UsingFileName`
+
+Sets the filename stored on disk.
+
+### `SanitizingFileName`
+
+Replaces the filename sanitizer with a `func(string) (string, error)`. This also replaces the default extension checks.
+
+### `WithCustomProperties`
+
+Attaches metadata using a `map[string]any`.
+
+### `WithManipulations`
+
+Sets media-specific manipulations applied before each conversion's own manipulations. Pass a `map[string][]medialibrary.Manipulation` keyed by conversion name.
+
+### `WithResponsiveImages`
+
+Generates responsive image variations for this media item.
+
+### `StoringConversionsOnDisk`
+
+Stores conversions and responsive images for this upload on a different disk than the original.
+
+### `SetOrder`
+
+Sets the item's initial display order.
 
 ## Finishing methods
 
-```go
-media, err := adder.ToMediaCollection(ctx, "images", "public")
-```
+### `ToMediaCollection`
 
-The disk argument is optional. Empty collection selects `default`. Storage happens before conversion dispatch. A conversion failure can therefore return a saved media item and an error. Inspect the returned ID before retrying an entire attachment, or you may create a duplicate.
+`ToMediaCollection(ctx, "images", "public")` saves the media record, stores the file and triggers conversions. The disk argument is optional. An empty collection name selects `default`.
 
-`SanitizeFileName` is exported for custom sanitizers that retain the default extension checks. `errors.Is` works with `ErrFileName`, `ErrTooLarge`, `ErrRejected` and `ErrConflict`.
+A conversion failure can return a saved media item together with an error. Check the returned ID before retrying the whole attachment to avoid duplicates.
