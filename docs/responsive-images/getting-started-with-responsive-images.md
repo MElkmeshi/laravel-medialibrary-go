@@ -19,7 +19,7 @@ Unlike PHP's renderer, Go does not inject JavaScript to measure the element. Pas
 
 ### Progressive image loading
 
-When generating responsive images, Media Library creates a tiny blurred placeholder and embeds it as an SVG data URI in `srcset`. Set `Config.Placeholder` to nil to disable it. Your own component can use the placeholder for progressive loading.
+When generating responsive images, Media Library creates a tiny blurred placeholder and embeds it as an SVG data URI in `srcset` with a `32w` descriptor, matching PHP. Set `Config.Placeholder` to nil to disable it. Your own component can use the placeholder for progressive loading.
 
 ### Generating the necessary images
 
