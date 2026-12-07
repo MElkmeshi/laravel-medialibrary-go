@@ -7,6 +7,7 @@ import (
 	"os"
 	"path"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -304,5 +305,141 @@ func TestPHPStoreRejectsWritesAfterPHPChangedTheRow(t *testing.T) {
 	}
 	if _, err := ml.NewPHPStore("media").Find(ctx, 2); err == nil {
 		t.Fatal("an unregistered store derived paths without a library")
+	}
+}
+
+type phpRenameSnapshot struct {
+	Row         map[string]any      `json:"row"`
+	Files       []string            `json:"files"`
+	Original    string              `json:"original"`
+	Conversions map[string]string   `json:"conversions"`
+	Responsive  map[string][]string `json:"responsive"`
+}
+
+// loadPHPRename reads media that spatie/laravel-medialibrary 11 wrote and then renamed by changing file_name.
+func loadPHPRename(t *testing.T) (before, after phpRenameSnapshot) {
+	t.Helper()
+	data, err := os.ReadFile("testdata/php-rename.json")
+	noError(t, err)
+	var fixture struct{ Before, After phpRenameSnapshot }
+	noError(t, json.Unmarshal(data, &fixture))
+	return fixture.Before, fixture.After
+}
+
+func diskFiles(t *testing.T, ctx context.Context, disk string) []string {
+	t.Helper()
+	var files []string
+	for file, err := range storage.Use(disk).AllFiles(ctx, "") {
+		noError(t, err)
+		files = append(files, file)
+	}
+	slices.Sort(files)
+	return files
+}
+
+func renamedResponsive(file, base string) string {
+	return strings.Replace(file, "Photo___", base+"___", 1)
+}
+
+func TestPHPStoreRenamesFilesLikePHP(t *testing.T) {
+	before, after := loadPHPRename(t)
+	client := phpApplication(t, phpFixture{Rows: []map[string]any{before.Row}})
+	ctx := client.Context()
+	l := ml.From(ctx)
+	for _, file := range before.Files {
+		noError(t, storage.Use("galleries").Put(ctx, file, []byte(file)))
+	}
+	renamed, err := l.Rename(ctx, 1, after.Row["file_name"].(string))
+	noError(t, err)
+	if renamed.OriginalPath != after.Original {
+		t.Fatalf("original renamed to %q, PHP uses %q", renamed.OriginalPath, after.Original)
+	}
+	moved := map[string]string{before.Original: after.Original}
+	for name, p := range after.Conversions {
+		if renamed.GeneratedConversions[name] != p {
+			t.Fatalf("conversion %s renamed to %q, PHP uses %q", name, renamed.GeneratedConversions[name], p)
+		}
+		moved[before.Conversions[name]] = p
+	}
+	var want []string
+	for _, file := range after.Files {
+		if strings.Contains(file, "/responsive-images/") {
+			moved[file] = renamedResponsive(file, "Renamed")
+			file = moved[file]
+		}
+		want = append(want, file)
+	}
+	slices.Sort(want)
+	if got := diskFiles(t, ctx, "galleries"); !reflect.DeepEqual(got, want) {
+		t.Fatalf("files after rename:\n%v\nwant:\n%v", got, want)
+	}
+	for from, to := range moved {
+		contents, err := storage.Use("galleries").Get(ctx, to)
+		noError(t, err)
+		if string(contents) != from {
+			t.Fatalf("%s holds %q, want the contents of %s", to, contents, from)
+		}
+	}
+	for _, column := range []string{"file_name", "generated_conversions"} {
+		if got := rawColumn(t, ctx, 1, column); got != after.Row[column] {
+			t.Fatalf("%s is %s, PHP writes %s", column, got, after.Row[column])
+		}
+	}
+	var stored map[string]struct {
+		URLs []string `json:"urls"`
+	}
+	noError(t, json.Unmarshal([]byte(rawColumn(t, ctx, 1, "responsive_images")), &stored))
+	for key, urls := range before.Responsive {
+		var wantURLs []string
+		for _, url := range urls {
+			wantURLs = append(wantURLs, renamedResponsive(url, "Renamed"))
+		}
+		if !reflect.DeepEqual(stored[key].URLs, wantURLs) {
+			t.Fatalf("responsive %s urls %v, want %v", key, stored[key].URLs, wantURLs)
+		}
+	}
+	found, err := l.Find(ctx, 1)
+	noError(t, err)
+	if !reflect.DeepEqual(found.GeneratedConversions, renamed.GeneratedConversions) || !reflect.DeepEqual(found.ResponsiveImages, renamed.ResponsiveImages) {
+		t.Fatalf("stored paths %+v %+v differ from returned %+v %+v", found.GeneratedConversions, found.ResponsiveImages, renamed.GeneratedConversions, renamed.ResponsiveImages)
+	}
+	noError(t, l.Delete(ctx, 1))
+	if files := diskFiles(t, ctx, "galleries"); len(files) != 0 {
+		t.Fatalf("delete after rename left %v", files)
+	}
+}
+
+func TestPHPStoreRenamesMediaThatPHPRenamed(t *testing.T) {
+	_, after := loadPHPRename(t)
+	client := phpApplication(t, phpFixture{Rows: []map[string]any{after.Row}})
+	ctx := client.Context()
+	l := ml.From(ctx)
+	for _, file := range after.Files {
+		noError(t, storage.Use("galleries").Put(ctx, file, []byte(file)))
+	}
+	m, err := l.Find(ctx, 1)
+	noError(t, err)
+	paths := []string{m.OriginalPath}
+	for _, p := range m.GeneratedConversions {
+		paths = append(paths, p)
+	}
+	for _, images := range m.ResponsiveImages {
+		for _, image := range images {
+			paths = append(paths, image.Path)
+		}
+	}
+	slices.Sort(paths)
+	if !reflect.DeepEqual(paths, after.Files) {
+		t.Fatalf("paths read from the PHP row %v, PHP files %v", paths, after.Files)
+	}
+	_, err = l.Rename(ctx, 1, "Again.PNG")
+	noError(t, err)
+	var want []string
+	for _, file := range after.Files {
+		want = append(want, renamedResponsive(strings.Replace(file, "Renamed", "Again", 1), "Again"))
+	}
+	slices.Sort(want)
+	if got := diskFiles(t, ctx, "galleries"); !reflect.DeepEqual(got, want) {
+		t.Fatalf("files after rename:\n%v\nwant:\n%v", got, want)
 	}
 }
