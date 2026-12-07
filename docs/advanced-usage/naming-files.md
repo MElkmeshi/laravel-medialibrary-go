@@ -36,8 +36,10 @@ To pick the filename of a single upload, use `UsingFileName` when adding the fil
 By default, responsive images are named in this format:
 
 ```text
-{original-file-name-without-extension}___{name-of-the-conversion}_{width}_{height}.jpg
+{original-file-name-without-extension}___{name-of-the-conversion}_{width}_{height}.{extension}
 ```
+
+Variants of the original use `media_library_original` as the conversion name, matching PHP. The extension keeps the format and case of the image the variants are made from. Sources other than JPG, JPEG, PJPG, PNG, GIF, WebP or AVIF files produce `jpg` variants.
 
 Set `Config.ResponsiveFileName func(string) string` to change the prefix before `___`. The rest of the filename is fixed because the conversion name and dimensions are part of it.
 
