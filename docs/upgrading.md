@@ -5,6 +5,16 @@ weight: 5
 
 The first Go release is `v0.1.0`. Later releases advance the patch version only, including deliberate breaking changes. Read the changelog and matching repository docs before upgrading.
 
+## Upgrading from v0.1.1 to v0.1.2
+
+No database migration is needed for this release.
+
+- Detected MIME types no longer include parameters such as `charset`. Change collection rules that expect `text/plain; charset=utf-8` to `text/plain`.
+- `KeepOriginalFormat` takes precedence over `Format` for JPG, JPEG, PJPG, PNG, GIF, WebP and AVIF originals, preserving extension case. Other originals use `Format`, or JPEG when it is empty.
+- Newly generated responsive images preserve the source image's format and extension case instead of always using JPEG. Variants of originals use `media_library_original` in their filenames, matching PHP. Existing stored paths remain readable. Regeneration writes the new names, so check the orphan scan before removing old outputs.
+- Tiny placeholders now use a `32w` descriptor in `srcset`, matching PHP.
+- Metadata columns accept PHP's empty JSON array `[]` as an empty map. This does not add support for PHP's media table schema.
+
 ## Upgrading from v0.1.0 to v0.1.1
 
 - `Media` is now the native model. Replace embedded `Record` with `medialibrary.Media`, and return `&m.Media` from `NewModelStore` callbacks.
