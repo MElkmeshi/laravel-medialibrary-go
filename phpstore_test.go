@@ -1,9 +1,11 @@
 package medialibrary_test
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
+	"image/png"
 	"os"
 	"path"
 	"reflect"
@@ -441,5 +443,121 @@ func TestPHPStoreRenamesMediaThatPHPRenamed(t *testing.T) {
 	slices.Sort(want)
 	if got := diskFiles(t, ctx, "galleries"); !reflect.DeepEqual(got, want) {
 		t.Fatalf("files after rename:\n%v\nwant:\n%v", got, want)
+	}
+}
+
+func TestPHPStoreRegeneratesResponsiveImagesAfterPHPRename(t *testing.T) {
+	_, after := loadPHPRename(t)
+	client := phpApplication(t, phpFixture{Rows: []map[string]any{after.Row}})
+	ctx := client.Context()
+	l := ml.From(ctx)
+	for _, file := range after.Files {
+		noError(t, storage.Use("galleries").Put(ctx, file, []byte(file)))
+	}
+	neighbor := "1/responsive-images/another___thumb_320_160.PNG"
+	noError(t, storage.Use("galleries").Put(ctx, neighbor, []byte("neighbor")))
+	for _, name := range []string{"", "thumb"} {
+		noError(t, l.GenerateResponsive(ctx, 1, name))
+	}
+	m, err := l.Find(ctx, 1)
+	noError(t, err)
+	want := []string{m.OriginalPath, m.GeneratedConversions["thumb"], m.GeneratedConversions["banner"], neighbor}
+	for _, name := range []string{"", "thumb"} {
+		if len(m.ResponsiveImages[name]) != 2 {
+			t.Fatalf("responsive images for %q: %+v", name, m.ResponsiveImages[name])
+		}
+		for _, image := range m.ResponsiveImages[name] {
+			if !strings.HasPrefix(path.Base(image.Path), "Renamed___") {
+				t.Fatalf("regeneration retained old filename %s", image.Path)
+			}
+			want = append(want, image.Path)
+		}
+	}
+	slices.Sort(want)
+	if got := diskFiles(t, ctx, "galleries"); !reflect.DeepEqual(got, want) {
+		t.Fatalf("regeneration left untracked files:\n%v\nwant:\n%v", got, want)
+	}
+	noError(t, l.Delete(ctx, 1))
+	if got := diskFiles(t, ctx, "galleries"); !reflect.DeepEqual(got, []string{neighbor}) {
+		t.Fatalf("delete left media files or removed a neighbor: %v", got)
+	}
+}
+
+func TestPHPStoreFileLifecycleWithSeparateDisks(t *testing.T) {
+	requireMagick(t)
+	client := phpApplication(t, phpFixture{}, func(c *ml.Config) {
+		c.Processor = ml.NewDefaultProcessor()
+		c.ConversionsDisk = "brands"
+		c.Prefix = "shared"
+		c.Widths = func(int64, int, int) []int { return []int{40, 20} }
+		c.Profiles[galleryType] = ml.StaticProfile{MediaConversions: []ml.Conversion{
+			{Name: "thumb", KeepOriginalFormat: true, Width: 40, Height: 20, Fit: "stretch", NonOptimized: true, Responsive: true},
+		}}
+	})
+	ctx := client.Context()
+	l := ml.From(ctx)
+	m, err := ml.AddMediaFromStream(ctx, &Gallery{ID: 7}, "Photo.PNG", bytes.NewReader(raster(t))).ToMediaCollection(ctx, "files")
+	noError(t, err)
+	noError(t, l.GenerateResponsive(ctx, m.ID, ""))
+	oldOriginal := m.OriginalPath
+	oldFiles := diskFiles(t, ctx, "brands")
+	if len(oldFiles) != 5 {
+		t.Fatalf("expected a conversion and four responsive images: %v", oldFiles)
+	}
+	_, err = l.Rename(ctx, m.ID, "Renamed.PNG")
+	noError(t, err)
+	m, err = l.Find(ctx, m.ID)
+	noError(t, err)
+	if path.Base(m.GeneratedConversions["thumb"]) != "Renamed-thumb.PNG" {
+		t.Fatalf("conversion path after reload: %s", m.GeneratedConversions["thumb"])
+	}
+	for _, old := range oldFiles {
+		if exists, err := storage.Use("brands").Exists(ctx, old); err != nil || exists {
+			t.Fatalf("old derivative survived rename: %s %v", old, err)
+		}
+		data, err := storage.Use("brands").Get(ctx, strings.Replace(old, "Photo", "Renamed", 1))
+		noError(t, err)
+		if !bytes.HasPrefix(data, []byte("\x89PNG\r\n\x1a\n")) {
+			t.Fatalf("renamed derivative is not PNG: %s", old)
+		}
+	}
+	if exists, err := storage.Use("galleries").Exists(ctx, oldOriginal); err != nil || exists {
+		t.Fatalf("old original survived rename: %v %v", exists, err)
+	}
+	for _, name := range []string{"", "thumb"} {
+		url, err := l.URL(ctx, m, name)
+		noError(t, err)
+		srcset, err := l.Srcset(ctx, m, name)
+		noError(t, err)
+		if !strings.Contains(url, "Renamed") || strings.Contains(srcset, "Photo") || !strings.Contains(srcset, "Renamed___") {
+			t.Fatalf("stale URLs after rename: %s %s", url, srcset)
+		}
+	}
+	copied, err := l.Copy(ctx, m.ID, ml.Owner{Type: galleryType, ID: "8"}, "files", "galleries")
+	noError(t, err)
+	moved, err := l.Move(ctx, m.ID, ml.Owner{Type: galleryType, ID: "9"}, "files", "galleries")
+	noError(t, err)
+	if _, err := l.Find(ctx, m.ID); !db.IsNotFound(err) {
+		t.Fatalf("move retained old row: %v", err)
+	}
+	for _, item := range []ml.Media{copied, moved} {
+		data, err := storage.Use(item.Disk).Get(ctx, item.OriginalPath)
+		noError(t, err)
+		if !bytes.Equal(data, raster(t)) {
+			t.Fatal("copy or move changed original bytes")
+		}
+		data, err = storage.Use(item.ConversionsDisk).Get(ctx, item.GeneratedConversions["thumb"])
+		noError(t, err)
+		info, err := png.DecodeConfig(bytes.NewReader(data))
+		noError(t, err)
+		if info.Width != 40 || info.Height != 20 {
+			t.Fatalf("copy or move did not regenerate the conversion: %+v", info)
+		}
+		noError(t, l.Delete(ctx, item.ID))
+	}
+	for _, disk := range []string{"galleries", "brands"} {
+		if files := diskFiles(t, ctx, disk); len(files) != 0 {
+			t.Fatalf("lifecycle left files on %s: %v", disk, files)
+		}
 	}
 }

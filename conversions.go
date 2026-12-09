@@ -4,7 +4,9 @@ import (
 	"bytes"
 	"context"
 	"encoding/base64"
+	"errors"
 	"fmt"
+	"io/fs"
 	"math"
 	"net/http"
 	"path"
@@ -12,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 
+	"go.laravel.com/db"
 	"go.laravel.com/event"
 	"go.laravel.com/storage"
 )
@@ -291,6 +294,7 @@ func (l *Library) GenerateResponsive(ctx context.Context, id int64, conversion s
 	if m.ResponsiveImages == nil {
 		m.ResponsiveImages = map[string][]ResponsiveImage{}
 	}
+	previous := m.ResponsiveImages[conversion]
 	m.ResponsiveImages[conversion] = images
 	if m.Placeholders == nil {
 		m.Placeholders = map[string]string{}
@@ -300,6 +304,20 @@ func (l *Library) GenerateResponsive(ctx context.Context, id int64, conversion s
 		m.Placeholders[conversion] = placeholder
 	}
 	if err := l.config.Store.Save(ctx, &m); err != nil {
+		return err
+	}
+	if err := db.AfterCommit(ctx, func(ctx context.Context) error {
+		var errs []error
+		for _, old := range previous {
+			if slices.ContainsFunc(images, func(image ResponsiveImage) bool { return image.Path == old.Path }) {
+				continue
+			}
+			if err := storage.Use(m.ConversionsDisk).Delete(ctx, old.Path); err != nil && !errors.Is(err, fs.ErrNotExist) {
+				errs = append(errs, err)
+			}
+		}
+		return errors.Join(errs...)
+	}); err != nil {
 		return err
 	}
 	return event.Dispatch(ctx, ResponsiveImagesGenerated{m, conversion})
